@@ -308,7 +308,14 @@ export default function ProfitLoss() {
   const handleBlur = async (categoryId: string) => {
     const raw = editValues[categoryId] || ''
     const amount = parseInt(raw) || 0
-    await upsertMonthlyExpense(entity, yearMonth, categoryId, amount)
+    const target = pnl?.manualExpenses.find((e) => e.id === categoryId)
+    const label = target?.label ?? categoryId
+    const ok = await upsertMonthlyExpense(entity, yearMonth, categoryId, amount)
+    if (!ok) { showToast(`${label} 儲存失敗，請重新輸入`, 'error'); return }
+    // 明示「存到哪個月」：月初輸入上月人事費時，頁面預設為當月，過去曾因此存錯月份而無從察覺
+    if (amount !== (target?.amount ?? 0)) {
+      showToast(`已儲存 ${monthLabel} ${label} $${amount.toLocaleString()}`)
+    }
     // Update local pnl without full refetch
     if (pnl) {
       const updated = { ...pnl }
