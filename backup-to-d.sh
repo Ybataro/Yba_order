@@ -69,6 +69,10 @@ PASSARG=$(cygpath -m "$PASSFILE" 2>/dev/null || echo "$PASSFILE")
 SECRET_TMP=$(mktemp -d)
 cp "$SSH_KEY" "$SSH_KEY.pub" "$SECRET_TMP/" 2>/dev/null || true
 ssh -i "$SSH_KEY" "$VPS" "cat /root/vps-deploy/.env" > "$SECRET_TMP/vps-deploy.env"
+# companion 專案的 compose（在 /root/companion，不在 vps-deploy）內含明文 POSTGRES_PASSWORD，所以放加密包不放明文 infra
+ssh -i "$SSH_KEY" "$VPS" "cat /root/companion/docker-compose.yml" > "$SECRET_TMP/companion-docker-compose.yml"
+# companion backend 的 env_file（被 .gitignore 排除，git 裡沒有；缺它 backend 無法重建）
+ssh -i "$SSH_KEY" "$VPS" "cat /root/companion/.env.vps" > "$SECRET_TMP/companion.env.vps"
 cp .env .env.staging "$SECRET_TMP/" 2>/dev/null || true
 tar czf - -C "$SECRET_TMP" . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 \
   -pass file:"$PASSARG" -out "$DEST/secrets-$STAMP.tar.gz.enc"
