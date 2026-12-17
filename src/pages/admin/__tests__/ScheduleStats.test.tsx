@@ -5,7 +5,7 @@ import ScheduleStats from '../ScheduleStats'
 
 const mock = vi.hoisted(() => ({
   role: 'admin' as 'admin' | 'kitchen' | 'store',
-  staffColumns: [] as string[],
+  queriedTables: [] as string[],
 }))
 
 vi.mock('@/lib/auth', () => ({
@@ -16,16 +16,15 @@ vi.mock('@/lib/auth', () => ({
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: (table: string) => {
+      mock.queriedTables.push(table)
       const rows: Record<string, unknown[]> = {
-        staff: [{ id: 'a', employment_type: 'full_time', hourly_rate: 0, monthly_salary: 43210 }],
+        staff: [{ id: 'a', employment_type: 'full_time' }],
+        staff_pay: [{ staff_id: 'a', hourly_rate: 0, monthly_salary: 43210 }],
         schedules: [{ id: 's1', staff_id: 'a', date: '2026-01-05', attendance_type: 'work' }],
         shift_types: [],
       }
       const query = {
-        select: (columns: string) => {
-          if (table === 'staff') mock.staffColumns.push(columns)
-          return query
-        },
+        select: () => query,
         in: () => query,
         eq: () => query,
         gte: () => query,
@@ -49,7 +48,7 @@ const renderPage = () => render(<MemoryRouter><ScheduleStats /></MemoryRouter>)
 describe('工時統計的薪資可見性（薪資只有老闆、老闆娘能看）', () => {
   afterEach(() => {
     cleanup()
-    mock.staffColumns.length = 0
+    mock.queriedTables.length = 0
   })
 
   it('管理者看得到月薪與估算薪資', async () => {
@@ -67,6 +66,6 @@ describe('工時統計的薪資可見性（薪資只有老闆、老闆娘能看�
     expect(screen.getByText('總工時')).toBeTruthy()
     expect(document.body.textContent).not.toContain('薪')
     expect(document.body.textContent).not.toContain('43,210')
-    expect(mock.staffColumns).toEqual(['id, employment_type'])
+    expect(mock.queriedTables).not.toContain('staff_pay')
   })
 })

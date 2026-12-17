@@ -7,9 +7,13 @@ export interface AuthSession {
   role: 'admin' | 'kitchen' | 'store'
   allowedStores: string[]
   loginAt: number
+  /** 登入憑證（app_login 發出），資料庫靠它判斷寫入權限 */
+  token: string
 }
 
 const SESSION_KEY = 'yba_auth_session'
+// 資料庫端憑證 30 天到期；前端提早一天要求重新登入，避免寫入被靜默擋下
+const SESSION_MAX_AGE_MS = 29 * 24 * 60 * 60 * 1000
 
 // ── PIN hash ──
 
@@ -27,7 +31,10 @@ export function getSession(): AuthSession | null {
   try {
     const raw = sessionStorage.getItem(SESSION_KEY)
     if (!raw) return null
-    return JSON.parse(raw) as AuthSession
+    const session = JSON.parse(raw) as AuthSession
+    // 沒有憑證（改版前的舊登入）或已過期：視為未登入
+    if (!session.token || Date.now() - session.loginAt > SESSION_MAX_AGE_MS) return null
+    return session
   } catch {
     return null
   }

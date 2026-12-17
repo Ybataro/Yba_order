@@ -64,19 +64,24 @@ export default function ScheduleStats() {
 
     const load = async () => {
       setLoading(true)
-      const [schRes, stRes, staffRes] = await Promise.all([
+      const [schRes, stRes, staffRes, payRes] = await Promise.all([
         supabase!.from('schedules').select('*').in('staff_id', allStaffIds).gte('date', startDate).lte('date', endDate),
         supabase!.from('shift_types').select('*').eq('is_active', true),
-        // 非管理者連薪資欄位都不抓
-        supabase!.from('staff').select(canViewPay ? 'id, employment_type, hourly_rate, monthly_salary' : 'id, employment_type').in('id', allStaffIds),
+        supabase!.from('staff').select('id, employment_type').in('id', allStaffIds),
+        // 薪資在 staff_pay，資料庫只讓管理者讀；非管理者連查都不查
+        canViewPay ? supabase!.from('staff_pay').select('staff_id, hourly_rate, monthly_salary').in('staff_id', allStaffIds) : null,
       ])
       setSchedules((schRes.data as Schedule[] | null) || [])
       setShiftTypes((stRes.data as ShiftType[] | null) || [])
 
+      const pay = new Map((payRes?.data || []).map((p) => [p.staff_id as string, p]))
       const extra: Record<string, { employment_type: string; hourly_rate: number; monthly_salary: number }> = {}
-      // 欄位字串依權限而定，supabase-js 推不出型別，這裡明確轉型
-      ;((staffRes.data || []) as unknown as { id: string; employment_type: string; hourly_rate?: number; monthly_salary?: number }[]).forEach((d) => {
-        extra[d.id] = { employment_type: d.employment_type || 'full_time', hourly_rate: d.hourly_rate || 0, monthly_salary: d.monthly_salary || 0 }
+      ;(staffRes.data || []).forEach((d: { id: string; employment_type: string }) => {
+        extra[d.id] = {
+          employment_type: d.employment_type || 'full_time',
+          hourly_rate: Number(pay.get(d.id)?.hourly_rate) || 0,
+          monthly_salary: Number(pay.get(d.id)?.monthly_salary) || 0,
+        }
       })
       setStaffExtra(extra)
       setLoading(false)

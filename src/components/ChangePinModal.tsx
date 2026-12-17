@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
-import { hashPin, getSession } from '@/lib/auth'
+import { getSession } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/components/Toast'
 
@@ -16,6 +16,8 @@ export default function ChangePinModal({ open, onClose }: ChangePinModalProps) {
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
   const checkingRef = useRef(false)
+  // 第一步驗過的舊 PIN，送出新 PIN 時資料庫會再驗一次
+  const oldPinRef = useRef('')
 
   // Reset state when modal opens/closes
   useEffect(() => {
@@ -49,35 +51,33 @@ export default function ChangePinModal({ open, onClose }: ChangePinModalProps) {
     setPin((prev) => prev.slice(0, -1))
   }
 
+  /** 呼叫資料庫改 PIN；newPin 省略時只驗舊 PIN。回傳錯誤訊息，成功回 null */
+  const callChangePin = async (oldPin: string, newPin?: string): Promise<string | null> => {
+    const { data, error: dbErr } = await supabase!
+      .rpc('app_change_pin', { p_old_pin: oldPin, p_new_pin: newPin ?? null })
+    if (dbErr) return dbErr.message
+    const result = data as { ok: boolean; reason?: string; locked_minutes?: number }
+    if (result.ok) return null
+    if (result.reason === 'locked') return `錯誤次數過多，請 ${result.locked_minutes} 分鐘後再試`
+    if (result.reason === 'session') return '登入已失效，請重新登入'
+    return 'PIN 碼錯誤'
+  }
+
   const verifyOldPin = async (fullPin: string) => {
-    const session = getSession()
-    if (!session || !supabase) return
+    if (!getSession() || !supabase) return
 
     checkingRef.current = true
     setChecking(true)
     try {
-      const hashed = await hashPin(fullPin)
-      const { data, error: dbErr } = await supabase
-        .from('user_pins')
-        .select('id')
-        .eq('staff_id', session.staffId)
-        .eq('pin_hash', hashed)
-        .eq('is_active', true)
-        .maybeSingle()
-
-      if (dbErr) {
-        setError('驗證失敗：' + dbErr.message)
-        setPin('')
-        return
-      }
-
-      if (!data) {
-        setError('PIN 碼錯誤')
+      const failure = await callChangePin(fullPin)
+      if (failure) {
+        setError(failure)
         setPin('')
         return
       }
 
       // Success → go to step 2
+      oldPinRef.current = fullPin
       setStep('newPin')
       setPin('')
       setError('')
@@ -91,20 +91,14 @@ export default function ChangePinModal({ open, onClose }: ChangePinModalProps) {
   }
 
   const submitNewPin = async (fullPin: string) => {
-    const session = getSession()
-    if (!session || !supabase) return
+    if (!getSession() || !supabase) return
 
     checkingRef.current = true
     setChecking(true)
     try {
-      const newHash = await hashPin(fullPin)
-      const { error: dbErr } = await supabase
-        .from('user_pins')
-        .update({ pin_hash: newHash, updated_at: new Date().toISOString() })
-        .eq('staff_id', session.staffId)
-
-      if (dbErr) {
-        showToast('更新失敗：' + dbErr.message, 'error')
+      const failure = await callChangePin(oldPinRef.current, fullPin)
+      if (failure) {
+        showToast('更新失敗：' + failure, 'error')
         setPin('')
         return
       }

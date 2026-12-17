@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { hashPin, setSession, type AuthSession } from '@/lib/auth'
+import { setSession, type AuthSession } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { UserCircle, ChevronDown } from 'lucide-react'
 
@@ -114,22 +114,9 @@ export default function PinEntry({ onSuccess }: PinEntryProps) {
 
     setChecking(true)
     try {
-      if (!crypto?.subtle) {
-        setError('此瀏覽器不支援加密功能，請用 Chrome 或 Safari 開啟')
-        setPin('')
-        setChecking(false)
-        return
-      }
-
-      const hashed = await hashPin(fullPin)
-
+      // PIN 在資料庫端驗證，前端拿不到任何雜湊
       const { data, error: dbErr } = await supabase
-        .from('user_pins')
-        .select('id')
-        .eq('id', selectedUser.pin_id)
-        .eq('pin_hash', hashed)
-        .eq('is_active', true)
-        .maybeSingle()
+        .rpc('app_login', { p_pin_id: selectedUser.pin_id, p_pin: fullPin })
 
       if (dbErr) {
         setError('驗證失敗：' + dbErr.message)
@@ -138,8 +125,11 @@ export default function PinEntry({ onSuccess }: PinEntryProps) {
         return
       }
 
-      if (!data) {
-        setError('PIN 碼錯誤，請重試')
+      const result = data as { ok: boolean; token?: string; locked_minutes?: number }
+      if (!result.ok || !result.token) {
+        setError(result.locked_minutes
+          ? `錯誤次數過多，請 ${result.locked_minutes} 分鐘後再試`
+          : 'PIN 碼錯誤，請重試')
         setPin('')
         setChecking(false)
         return
@@ -151,6 +141,7 @@ export default function PinEntry({ onSuccess }: PinEntryProps) {
         role: selectedUser.role as 'admin' | 'kitchen' | 'store',
         allowedStores: selectedUser.allowed_stores,
         loginAt: Date.now(),
+        token: result.token,
       }
 
       setSession(session)

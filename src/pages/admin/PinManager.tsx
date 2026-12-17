@@ -11,10 +11,12 @@ import { clearLeaveApproverCache } from '@/lib/telegram'
 import { Plus, ChevronDown, ChevronUp } from 'lucide-react'
 
 // ── 型別 ────────────────────────────────────────────────────
+// pin_hash 前端讀不到，只能寫入，所以不在型別裡、查詢也要逐欄列出
+const PIN_COLUMNS = 'id, staff_id, role, allowed_stores, is_active, can_schedule, can_popup, allowed_pages, is_leave_approver, leave_approver_scope, leave_approver_order'
+
 interface UserPin {
   id: string
   staff_id: string
-  pin_hash: string
   role: string
   allowed_stores: string[]
   is_active: boolean
@@ -189,7 +191,7 @@ export default function PinManager() {
   useEffect(() => {
     if (!supabase) { setLoading(false); return }
     Promise.allSettled([
-      supabase.from('user_pins').select('*').order('role'),
+      supabase.from('user_pins').select(PIN_COLUMNS).order('role'),
       supabase.from('staff').select('id, name, group_id, sort_order, telegram_id, is_active').order('sort_order'),
     ]).then((results) => {
       const errs: string[] = []
@@ -281,7 +283,7 @@ export default function PinManager() {
   // ── 刷新 pins ────────────────────────────────────────────
   const refreshPins = async () => {
     if (!supabase) return
-    const { data } = await supabase.from('user_pins').select('*').order('role')
+    const { data } = await supabase.from('user_pins').select(PIN_COLUMNS).order('role')
     setPins((data as UserPin[] | null) || [])
   }
 
@@ -322,8 +324,9 @@ export default function PinManager() {
 
     setFormSubmitting(true)
     await guardedWrite(editing ? 'PIN 更新' : 'PIN 新增', async () => {
+      const pinId = editing?.id || `pin_${formStaffId}`
       const pinData: Record<string, unknown> = {
-        id: editing?.id || `pin_${formStaffId}`,
+        id: pinId,
         staff_id: formStaffId,
         role: formRole,
         allowed_stores: formAllowedStores,
@@ -335,7 +338,10 @@ export default function PinManager() {
         pinData.is_active = true
       }
 
-      const { error } = await supabase!.from('user_pins').upsert(pinData, { onConflict: 'id' })
+      // 不用 upsert：ON CONFLICT DO UPDATE 需要讀 pin_hash 的權限
+      const { error } = editing
+        ? await supabase!.from('user_pins').update(pinData).eq('id', pinId)
+        : await supabase!.from('user_pins').insert(pinData)
       if (error) throw error
       await refreshPins()
       setModalOpen(false)

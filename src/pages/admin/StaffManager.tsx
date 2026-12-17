@@ -52,12 +52,25 @@ export default function StaffManager() {
     setFormGroup(group)
     // Fetch employment_type and hourly_rate from DB
     if (supabase) {
-      const { data } = await supabase.from('staff').select('employment_type, hourly_rate, monthly_salary').eq('id', member.id).single()
+      const [{ data }, { data: pay }] = await Promise.all([
+        supabase.from('staff').select('employment_type').eq('id', member.id).single(),
+        supabase.from('staff_pay').select('hourly_rate, monthly_salary').eq('staff_id', member.id).maybeSingle(),
+      ])
       setFormEmployment(data?.employment_type || 'full_time')
-      setFormHourlyRate(data?.hourly_rate ? String(data.hourly_rate) : '')
-      setFormMonthlySalary(data?.monthly_salary ? String(data.monthly_salary) : '')
+      setFormHourlyRate(pay?.hourly_rate ? String(pay.hourly_rate) : '')
+      setFormMonthlySalary(pay?.monthly_salary ? String(pay.monthly_salary) : '')
     }
     setModalOpen(true)
+  }
+
+  const savePay = async (staffId: string): Promise<boolean> => {
+    const { error } = await supabase!.from('staff_pay').upsert({
+      staff_id: staffId,
+      hourly_rate: formHourlyRate ? Number(formHourlyRate) : 0,
+      monthly_salary: formMonthlySalary ? Number(formMonthlySalary) : 0,
+    }, { onConflict: 'staff_id' })
+    if (error) showToast('薪資儲存失敗：' + error.message, 'error')
+    return !error
   }
 
   const handleSubmit = async () => {
@@ -75,11 +88,8 @@ export default function StaffManager() {
       }
       // Update employment_type, hourly_rate, monthly_salary, rest_days
       if (supabase) {
-        await supabase.from('staff').update({
-          employment_type: formEmployment,
-          hourly_rate: formHourlyRate ? Number(formHourlyRate) : 0,
-          monthly_salary: formMonthlySalary ? Number(formMonthlySalary) : 0,
-        }).eq('id', editing.member.id)
+        await supabase.from('staff').update({ employment_type: formEmployment }).eq('id', editing.member.id)
+        if (!(await savePay(editing.member.id))) return
       }
       showToast('人員已更新')
     } else {
@@ -95,11 +105,8 @@ export default function StaffManager() {
       if (supabase) {
         // Small delay to ensure the insert from store has completed
         setTimeout(async () => {
-          await supabase!.from('staff').update({
-            employment_type: formEmployment,
-            hourly_rate: formHourlyRate ? Number(formHourlyRate) : 0,
-            monthly_salary: formMonthlySalary ? Number(formMonthlySalary) : 0,
-          }).eq('id', newMember.id)
+          await supabase!.from('staff').update({ employment_type: formEmployment }).eq('id', newMember.id)
+          await savePay(newMember.id)
           // Auto-create user_pins record (is_active=false, admin needs to set PIN later)
           const role = formGroup === 'admin' ? 'admin' : formGroup === 'kitchen' ? 'kitchen' : 'store'
           const allowed_stores = role === 'store' ? [formGroup] : []

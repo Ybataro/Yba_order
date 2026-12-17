@@ -40,6 +40,18 @@ export default function AuthGuard({ requiredRole }: AuthGuardProps) {
     }
   }, [requiredRole, storeId])
 
+  // 憑證在資料庫端已失效（例如 PIN 被改）就回到登入畫面，避免寫入被靜默擋下
+  // 查詢本身失敗（離線）不登出
+  const token = session?.token
+  useEffect(() => {
+    if (!supabase || !token) return
+    supabase.rpc('app_session_pin_id').then(({ data, error }) => {
+      if (error || data) return
+      clearSession()
+      setSessionState(null)
+    })
+  }, [token])
+
   // Check if user_pins table has any records
   useEffect(() => {
     if (!supabase) return
