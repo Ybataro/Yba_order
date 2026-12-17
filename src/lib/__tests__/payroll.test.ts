@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest'
+import {
+  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, premiums, ratesFor,
+  type MonthInput, type PayProfile, type ProfileData, type Rates, type RateVersion,
+} from '../payroll'
+
+const R2026: Rates = {
+  laborOrdinaryPct: 11.5, laborEmploymentPct: 1, laborEmployeeShare: 0.2, laborEmployerShare: 0.7,
+  healthPct: 5.17, healthEmployeeShare: 0.3, healthEmployerShare: 0.6, healthAvgDependents: 1.56,
+  pensionEmployerPct: 6, minMonthlyWage: 29500, minHourlyWage: 196,
+}
+const R2027: Rates = { ...R2026, laborOrdinaryPct: 12, minMonthlyWage: 30900, minHourlyWage: 205 }
+
+// 測試用假資料（非任何員工的薪資）
+const profile = (data: Partial<ProfileData>): PayProfile => ({
+  id: 't', staffId: null, fullName: '測試', unit: 'kitchen', sortOrder: 0,
+  data: { ...emptyProfileData(), ...data },
+})
+const input = (i: Partial<MonthInput>): MonthInput => ({ ...emptyInput(), ...i })
+const monthly = profile({
+  baseSalary: 36000, fullAttendance: 1500,
+  allowances: [{ name: '職務加給', amount: 4500, inBase: true }, { name: '交通津貼', amount: 1000, inBase: false }],
+})
+// 加班基數 = 36000 + 1500 + 4500 = 42000 → 時薪基準 175
+const amountOf = (lines: { label: string; amount: number }[], label: string) => lines.find((l) => l.label === label)?.amount
+
+describe('勞健保級距金額須與官方分級表一致', () => {
+  it.each([
+    // 級距, 勞保自付, 健保自付, 勞保公司, 健保公司, 勞退
+    [45800, 1145, 710, 4008, 2216, 2748],
+    [42000, 1050, 651, 3675, 2032, 2520],
+    [38200, 955, 592, 3342, 1849, 2292],
+    [34800, 870, 540, 3045, 1684, 2088],
+  ])('2026 級距 %i', (grade, labor, health, laborCo, healthCo, pension) => {
+    const fee = premiums({ laborGrade: grade, healthGrade: grade, pensionGrade: grade, dependents: 0, pensionSelfPct: 0 }, R2026)
+    expect([fee.laborEmployee, fee.healthEmployee, fee.laborEmployer, fee.healthEmployer, fee.pensionEmployer])
+      .toEqual([labor, health, laborCo, healthCo, pension])
+  })
+
+  it('2027 勞保費率調為 13% 後自動反映', () => {
+    const fee = premiums({ laborGrade: 45800, healthGrade: 0, pensionGrade: 0, dependents: 0, pensionSelfPct: 0 }, R2027)
+    expect([fee.laborEmployee, fee.laborEmployer]).toEqual([1191, 4168])
+  })
+
+  it('健保自付按眷屬人數加計，最多 3 口', () => {
+    const base = { laborGrade: 0, healthGrade: 42000, pensionGrade: 0, pensionSelfPct: 0 }
+    expect(premiums({ ...base, dependents: 1 }, R2026).healthEmployee).toBe(1302)
+    expect(premiums({ ...base, dependents: 5 }, R2026).healthEmployee).toBe(651 * 4)
+  })
+
+  it('依薪資月份選用當時生效的費率版本', () => {
+    const versions: RateVersion[] = [
+      { effective_from: '2026-01-01', data: R2026, note: null },
+      { effective_from: '2027-01-01', data: R2027, note: null },
+    ]
+    expect(ratesFor(versions, '2026-12')?.minHourlyWage).toBe(196)
+    expect(ratesFor(versions, '2027-01')?.minHourlyWage).toBe(205)
+    expect(ratesFor(versions, '2025-12')).toBeNull()
+  })
+})
+
+describe('加班', () => {
+  it('平日逐日分段：前 2 小時 1.34，之後 1.67；不是整月合計 1.34', () => {
+    const slip = computeSlip(monthly, input({ days: [{ day: 3, kind: 'weekday', hours: 3, lateMin: 0 }] }), R2026, '2026-11')
+    expect(amountOf(slip.earnings, '平日加班')).toBe(Math.round(175 * (2 * 1.34 + 1.67)))
+  })
+
+  it('休息日 8 小時 = 2×1.34 + 6×1.67', () => {
+    const slip = computeSlip(monthly, input({ days: [{ day: 7, kind: 'restday', hours: 8, lateMin: 0 }] }), R2026, '2026-11')
+    expect(amountOf(slip.earnings, '休息日加班')).toBe(Math.round(175 * (2 * 1.34 + 6 * 1.67)))
+  })
+
+  it.each([
+    ['base', 1200], ['base_full', 1250], ['all', 1400],
+  ] as const)('國定/投票出勤一日的基數（%s）', (holidayDayBase, expected) => {
+    const p = profile({ ...monthly.data, holidayDayBase })
+    const slip = computeSlip(p, input({ days: [{ day: 28, kind: 'holiday', hours: 8, lateMin: 0, label: '投票日出勤' }] }), R2026, '2026-11')
+    expect(amountOf(slip.earnings, '投票日出勤')).toBe(expected)
+  })
+})
+
+describe('請假與遲到', () => {
+  it('病假扣半薪（本薪+計入基數加給），全勤按天數比例扣', () => {
+    const slip = computeSlip(monthly, input({ sickDays: 0.5 }), R2026, '2026-11')
+    expect(amountOf(slip.deductions, '病假扣半薪')).toBe(338) // 40500/30×0.5÷2
+    expect(amountOf(slip.deductions, '扣比例全勤')).toBe(25)
+  })
+
+  it('有事假：扣本薪日薪，且當月不發全勤', () => {
+    const slip = computeSlip(monthly, input({ personalDays: 1 }), R2026, '2026-11')
+    expect(amountOf(slip.deductions, '事假')).toBe(1200)
+    expect(amountOf(slip.earnings, '全勤獎金')).toBeUndefined()
+  })
+
+  it('生理假半薪但不動全勤', () => {
+    const slip = computeSlip(monthly, input({ menstrualDays: 1 }), R2026, '2026-11')
+    expect(amountOf(slip.deductions, '生理假半薪')).toBe(675)
+    expect(amountOf(slip.deductions, '扣比例全勤')).toBeUndefined()
+  })
+
+  it('遲到以本薪時薪按分鐘計', () => {
+    const slip = computeSlip(monthly, input({ days: [{ day: 2, kind: 'weekday', hours: 0, lateMin: 10 }] }), R2026, '2026-11')
+    expect(amountOf(slip.deductions, '遲到扣款')).toBe(25) // 36000/240/60×10
+  })
+})
+
+describe('到職離職與時薪制', () => {
+  it('整月算 30 天，月中到職/離職按實際日數', () => {
+    expect(employedDays('2026-02', '', '')).toBe(30)
+    expect(employedDays('2026-12', '2026-12-16', '')).toBe(16)
+    expect(employedDays('2026-11', '', '2026-11-10')).toBe(10)
+    expect(employedDays('2026-11', '2026-12-01', '')).toBe(0)
+  })
+
+  it('月中離職：固定薪資按比例、勞保按日、健保不收', () => {
+    const p = profile({ ...monthly.data, leaveDate: '2026-11-15', laborGrade: 45800, healthGrade: 45800 })
+    const slip = computeSlip(p, input({}), R2026, '2026-11')
+    expect(amountOf(slip.earnings, '本薪')).toBe(18000)
+    expect(amountOf(slip.deductions, '11月勞保')).toBe(573)
+    expect(amountOf(slip.deductions, '11月健保')).toBeUndefined()
+  })
+
+  it('時薪低於最低工資要警示（2027 起 205）', () => {
+    const p = profile({ payType: 'hourly', weekdayRate: 200, holidayRate: 210 })
+    const slip = computeSlip(p, input({ weekdayHours: 80, holidayHours: 30 }), R2027, '2027-01')
+    expect(slip.gross).toBe(22300)
+    expect(slip.warnings).toContain('時薪 200 低於最低工資 205')
+  })
+
+  it('實領一定等於畫面上各項相加相減', () => {
+    const p = profile({ ...monthly.data, laborGrade: 45800, healthGrade: 45800, transferFee: 15 })
+    const slip = computeSlip(p, input({ sickDays: 1, otLumpHours: 7, adjustments: [{ label: '節日獎金', amount: 1000 }, { label: '補收', amount: -123 }] }), R2026, '2026-11')
+    const sum = (l: { amount: number }[]) => l.reduce((a, x) => a + x.amount, 0)
+    expect(slip.net).toBe(sum(slip.earnings) - sum(slip.deductions))
+    expect([...slip.earnings, ...slip.deductions].every((l) => Number.isInteger(l.amount))).toBe(true)
+  })
+})
+
+describe('年度假別累計', () => {
+  const history = [
+    { month: '2026-10', input: { sickDays: 9 } },
+    { month: '2026-11', input: { annualDays: 1 } },
+    { month: '2026-12', input: { annualDays: 2, sickDays: 0.5 } },
+    { month: '2027-01', input: { personalDays: 1 } },
+  ]
+  const data = { ...emptyProfileData(), leaveCarry: { through: '2026-11', annual: 5, personal: 1, sick: 0 } }
+
+  it('啟用前的累計不重複加計，之後逐月累加', () => {
+    expect(leaveYearToDate(data, history, '2026-12')).toEqual({ annual: 7, personal: 1, sick: 0.5 })
+  })
+
+  it('跨年歸零（曆年制）', () => {
+    expect(leaveYearToDate(data, history, '2027-01')).toEqual({ annual: 0, personal: 1, sick: 0 })
+  })
+})
+
+describe('請假帶入', () => {
+  it('已核准假單覆蓋排班標記（半天），公休日不算，待審的只計數', () => {
+    const totals = leaveDaysInMonth(
+      [
+        { leave_type: 'sick_leave', start_date: '2026-11-05', end_date: '2026-11-05', day_part: 'am', status: 'approved' },
+        { leave_type: 'personal_leave', start_date: '2026-11-10', end_date: '2026-11-11', day_part: 'full', status: 'manager_approved' },
+        { leave_type: 'personal_leave', start_date: '2026-11-20', end_date: '2026-11-20', day_part: 'full', status: 'pending' },
+        { leave_type: 'sick_leave', start_date: '2026-11-25', end_date: '2026-11-25', day_part: 'full', status: 'rejected' },
+      ],
+      [
+        { date: '2026-11-05', attendance_type: 'sick_leave' },
+        { date: '2026-11-11', attendance_type: 'company_off' },
+        { date: '2026-11-18', attendance_type: 'annual_leave' },
+        { date: '2026-10-31', attendance_type: 'sick_leave' },
+      ],
+      '2026-11',
+    )
+    expect(totals).toMatchObject({ sickDays: 0.5, personalDays: 1, annualDays: 1, pending: 1 })
+  })
+})
