@@ -32,6 +32,8 @@ export default function ScheduleStats() {
   const [year, setYear] = useState(today.getFullYear())
   const [month, setMonth] = useState(today.getMonth() + 1)
   const backPath = useMemo(() => getRoleHomePath(getSession()), [])
+  // 薪資只有管理者（老闆、老闆娘）看得到；其他有排班權限者只看班數與工時
+  const canViewPay = useMemo(() => getSession()?.role === 'admin', [])
   const [loading, setLoading] = useState(true)
   const [schedules, setSchedules] = useState<Schedule[]>([])
   const [shiftTypes, setShiftTypes] = useState<ShiftType[]>([])
@@ -65,20 +67,22 @@ export default function ScheduleStats() {
       const [schRes, stRes, staffRes] = await Promise.all([
         supabase!.from('schedules').select('*').in('staff_id', allStaffIds).gte('date', startDate).lte('date', endDate),
         supabase!.from('shift_types').select('*').eq('is_active', true),
-        supabase!.from('staff').select('id, employment_type, hourly_rate, monthly_salary').in('id', allStaffIds),
+        // 非管理者連薪資欄位都不抓
+        supabase!.from('staff').select(canViewPay ? 'id, employment_type, hourly_rate, monthly_salary' : 'id, employment_type').in('id', allStaffIds),
       ])
       setSchedules((schRes.data as Schedule[] | null) || [])
       setShiftTypes((stRes.data as ShiftType[] | null) || [])
 
       const extra: Record<string, { employment_type: string; hourly_rate: number; monthly_salary: number }> = {}
-      ;(staffRes.data || []).forEach((d: { id: string; employment_type: string; hourly_rate: number; monthly_salary: number }) => {
+      // 欄位字串依權限而定，supabase-js 推不出型別，這裡明確轉型
+      ;((staffRes.data || []) as unknown as { id: string; employment_type: string; hourly_rate?: number; monthly_salary?: number }[]).forEach((d) => {
         extra[d.id] = { employment_type: d.employment_type || 'full_time', hourly_rate: d.hourly_rate || 0, monthly_salary: d.monthly_salary || 0 }
       })
       setStaffExtra(extra)
       setLoading(false)
     }
     load()
-  }, [staffReady, allStaffIds, startDate, endDate])
+  }, [staffReady, allStaffIds, startDate, endDate, canViewPay])
 
   const shiftMap = useMemo(() => {
     const m: Record<string, ShiftType> = {}
@@ -204,8 +208,8 @@ export default function ScheduleStats() {
                         <th className="px-2 py-2 text-center font-medium">職別</th>
                         <th className="px-2 py-2 text-right font-medium">班數</th>
                         <th className="px-2 py-2 text-right font-medium">工時</th>
-                        <th className="px-2 py-2 text-right font-medium">月薪/時薪</th>
-                        <th className="px-3 py-2 text-right font-medium">估算薪資</th>
+                        {canViewPay && <th className="px-2 py-2 text-right font-medium">月薪/時薪</th>}
+                        {canViewPay && <th className="px-3 py-2 text-right font-medium">估算薪資</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -217,10 +221,12 @@ export default function ScheduleStats() {
                             <td className="px-2 py-2.5 text-xs text-center text-brand-lotus">{EMPLOYMENT_LABELS[r.employment_type] || r.employment_type}</td>
                             <td className="px-2 py-2.5 text-sm text-right text-brand-oak">{r.shifts}</td>
                             <td className="px-2 py-2.5 text-sm text-right text-brand-oak">{r.hours}h</td>
-                            <td className="px-2 py-2.5 text-xs text-right text-brand-mocha">
-                              {isFullTime ? `月 $${r.monthly_salary.toLocaleString()}` : `時 $${r.hourly_rate}`}
-                            </td>
-                            <td className="px-3 py-2.5 text-sm text-right font-medium text-brand-oak">${r.estimated_pay.toLocaleString()}</td>
+                            {canViewPay && (
+                              <td className="px-2 py-2.5 text-xs text-right text-brand-mocha">
+                                {isFullTime ? `月 $${r.monthly_salary.toLocaleString()}` : `時 $${r.hourly_rate}`}
+                              </td>
+                            )}
+                            {canViewPay && <td className="px-3 py-2.5 text-sm text-right font-medium text-brand-oak">${r.estimated_pay.toLocaleString()}</td>}
                           </tr>
                         )
                       })}
@@ -229,8 +235,8 @@ export default function ScheduleStats() {
                         <td colSpan={2} className="px-3 py-2 text-xs font-semibold text-brand-mocha">小計</td>
                         <td className="px-2 py-2 text-sm text-right font-semibold text-brand-oak">{subtotalShifts}</td>
                         <td className="px-2 py-2 text-sm text-right font-semibold text-brand-oak">{Math.round(subtotalHours * 10) / 10}h</td>
-                        <td className="px-2 py-2"></td>
-                        <td className="px-3 py-2 text-sm text-right font-semibold text-brand-oak">${subtotalPay.toLocaleString()}</td>
+                        {canViewPay && <td className="px-2 py-2"></td>}
+                        {canViewPay && <td className="px-3 py-2 text-sm text-right font-semibold text-brand-oak">${subtotalPay.toLocaleString()}</td>}
                       </tr>
                     </tbody>
                   </table>
@@ -242,7 +248,7 @@ export default function ScheduleStats() {
           {/* Grand total */}
           <div className="mx-4 mt-4 mb-6 card !p-4">
             <h3 className="text-sm font-semibold text-brand-oak mb-2">全部合計</h3>
-            <div className="grid grid-cols-3 gap-3 text-center">
+            <div className={`grid ${canViewPay ? 'grid-cols-3' : 'grid-cols-2'} gap-3 text-center`}>
               <div>
                 <p className="text-lg font-bold text-brand-lotus">{totalShifts}</p>
                 <p className="text-[11px] text-brand-mocha">總班數</p>
@@ -251,10 +257,12 @@ export default function ScheduleStats() {
                 <p className="text-lg font-bold text-brand-lotus">{Math.round(totalHours * 10) / 10}h</p>
                 <p className="text-[11px] text-brand-mocha">總工時</p>
               </div>
-              <div>
-                <p className="text-lg font-bold text-brand-lotus">${totalPay.toLocaleString()}</p>
-                <p className="text-[11px] text-brand-mocha">估算薪資</p>
-              </div>
+              {canViewPay && (
+                <div>
+                  <p className="text-lg font-bold text-brand-lotus">${totalPay.toLocaleString()}</p>
+                  <p className="text-[11px] text-brand-mocha">估算薪資</p>
+                </div>
+              )}
             </div>
           </div>
         </>
