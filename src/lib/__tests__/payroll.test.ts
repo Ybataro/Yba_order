@@ -148,11 +148,21 @@ describe('年度假別累計', () => {
   const data = { ...emptyProfileData(), leaveCarry: { through: '2026-11', annual: 5, personal: 1, sick: 0 } }
 
   it('啟用前的累計不重複加計，之後逐月累加', () => {
-    expect(leaveYearToDate(data, history, '2026-12')).toEqual({ annual: 7, personal: 1, sick: 0.5 })
+    expect(leaveYearToDate(data, history, '2026-12')).toMatchObject({ annual: 7, personal: 1, sick: 0.5 })
   })
 
   it('跨年歸零（曆年制）', () => {
-    expect(leaveYearToDate(data, history, '2027-01')).toEqual({ annual: 0, personal: 1, sick: 0 })
+    expect(leaveYearToDate(data, history, '2027-01')).toMatchObject({ annual: 0, personal: 1, sick: 0 })
+  })
+
+  it('基本三項以外只累計有請的，啟用前累計涵蓋的月份也要加', () => {
+    const rows = [
+      { month: '2026-05', input: { paidLeaves: { marriage_leave: 2 }, menstrualDays: 1 } },
+      { month: '2026-11', input: { paidLeaves: { marriage_leave: 3 } } },
+    ]
+    const year = leaveYearToDate(data, rows, '2026-11')
+    expect(year.others).toEqual({ marriage_leave: 5, menstrual_leave: 1 })
+    expect(leaveYearToDate(data, rows, '2027-01').others).toEqual({})
   })
 })
 

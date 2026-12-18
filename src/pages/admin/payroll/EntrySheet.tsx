@@ -18,10 +18,9 @@ const QUICK_ADJUSTMENTS = [
   { label: '其他獎金', amount: 0 },
   { label: '其他扣款', amount: 0, deduct: true },
 ]
-const LEAVE_FIELDS = [
-  ['personalDays', '事假'], ['sickDays', '病假'], ['annualDays', '特休'],
-  ['menstrualDays', '生理假'], ['familyDays', '家庭照顧'],
-] as const
+// 事假、病假、特休固定顯示；其餘假別有請（或系統查到）才出現，其他的從下拉新增
+const BASIC_LEAVE_FIELDS = [['personalDays', '事假'], ['sickDays', '病假'], ['annualDays', '特休']] as const
+const OPTIONAL_LEAVE_FIELDS = [['menstrualDays', '生理假'], ['familyDays', '家庭照顧假']] as const
 
 export default function EntrySheet({ row, month, rates, position, total, onSave, onStep, onClose }: {
   row: PayRow
@@ -39,6 +38,7 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState({ day: 0, hours: 0, late: 0 })
+  const [revealed, setRevealed] = useState<string[]>([])
   const dayRef = useRef<HTMLInputElement>(null)
   const slip = locked ? row.slip : computeSlip(profile, input, rates, month)
   const { lastDay } = monthBounds(month)
@@ -47,6 +47,8 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
   const systemPaid = row.system?.paidLeaves ?? {}
   const listedLeaves = PAID_LEAVE_TYPES.filter((t) => t in paid || systemPaid[t] > 0)
   const leavePay = leavePayDays(profile.data.hireDate, input, month)
+  const shownOptional = OPTIONAL_LEAVE_FIELDS.filter(([key]) => input[key] > 0 || (row.system?.[key] ?? 0) > 0 || revealed.includes(key))
+  const leaveFields = [...BASIC_LEAVE_FIELDS, ...shownOptional]
 
   const change = (patch: Partial<MonthInput>) => {
     setInput((prev) => ({ ...prev, ...patch }))
@@ -180,7 +182,7 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
       <section>
         <Heading aside={row.system && row.system.pending > 0 && <span className="text-[11px] text-status-warning">有 {row.system.pending} 筆假單未核准</span>}>請假（天）</Heading>
         <div className="grid grid-cols-3 gap-3">
-          {LEAVE_FIELDS.map(([key, label]) => (
+          {leaveFields.map(([key, label]) => (
             <label key={key} className="text-xs text-brand-mocha">
               {label}
               {row.system && row.system[key] !== input[key] && !locked && (
@@ -209,9 +211,14 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
         </div>
         {!locked && (
           <select value="" aria-label="新增其他假別"
-            onChange={(e) => change({ paidLeaves: { ...paid, [e.target.value]: paid[e.target.value] ?? 0 } })}
+            onChange={(e) => {
+              const type = e.target.value
+              if (OPTIONAL_LEAVE_FIELDS.some(([key]) => key === type)) setRevealed((prev) => [...prev, type])
+              else change({ paidLeaves: { ...paid, [type]: paid[type] ?? 0 } })
+            }}
             className="mt-2 h-9 rounded-input border border-gray-200 bg-white px-2 text-xs text-brand-mocha">
-            <option value="">＋ 婚假、喪假、產假…</option>
+            <option value="">＋ 其他假別（婚假、喪假、產假…）</option>
+            {OPTIONAL_LEAVE_FIELDS.filter(([key]) => !shownOptional.some(([shown]) => shown === key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             {PAID_LEAVE_TYPES.filter((t) => !listedLeaves.includes(t)).map((t) => <option key={t} value={t}>{getLeaveTypeName(t)}</option>)}
           </select>
         )}

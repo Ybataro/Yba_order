@@ -489,18 +489,28 @@ export function leaveDaysInMonth(requests: LeaveRecord[], schedules: ScheduleMar
   return { ...totals, paidLeaves, maternityStart, pending }
 }
 
-/** 當年度累計請假天數（到 month 為止），history 為本人各月的輸入 */
-export function leaveYearToDate(data: ProfileData, history: { month: string; input: Partial<MonthInput> }[], month: string): LeaveCount {
+/** 特休、事假、病假以外的假別，薪資條年度累計只列有請的 */
+export const EXTRA_LEAVE_TYPES = ['menstrual_leave', 'family_care_leave', ...PAID_LEAVE_TYPES] as const
+
+/** 當年度累計請假天數（到 month 為止），history 為本人各月的輸入。others：基本三項以外、有請的假別 */
+export function leaveYearToDate(data: ProfileData, history: { month: string; input: Partial<MonthInput> }[], month: string): LeaveCount & { others: Record<string, number> } {
   const year = month.slice(0, 4)
   const carry = data.leaveCarry?.through.startsWith(year) ? data.leaveCarry : undefined
   const total: LeaveCount = { annual: carry?.annual ?? 0, personal: carry?.personal ?? 0, sick: carry?.sick ?? 0 }
+  const others: Record<string, number> = {}
+  const addOther = (type: string, days = 0) => { if (days > 0) others[type] = (others[type] ?? 0) + days }
   for (const h of history) {
-    if (!h.month.startsWith(year) || h.month > month || (carry && h.month <= carry.through)) continue
+    if (!h.month.startsWith(year) || h.month > month) continue
+    // 啟用前的累計只含特休/事假/病假，其他假別仍逐月加總
+    addOther('menstrual_leave', h.input.menstrualDays)
+    addOther('family_care_leave', h.input.familyDays)
+    for (const [type, days] of Object.entries(h.input.paidLeaves ?? {})) addOther(type, days)
+    if (carry && h.month <= carry.through) continue
     total.annual += h.input.annualDays ?? 0
     total.personal += h.input.personalDays ?? 0
     total.sick += h.input.sickDays ?? 0
   }
-  return total
+  return { ...total, others }
 }
 
 export function dayKindFromSchedule(attendanceType: string | null | undefined): DayKind {

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { calcHours } from '@/lib/schedule'
 import {
   computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, monthBounds, unitTotals, UNIT_LABEL, UNITS,
-  type LeaveCount, type LeaveRecord, type MonthInput, type PayProfile, type RateVersion, type Rates, type ScheduleMark, type Slip, type Unit,
+  type LeaveRecord, type MonthInput, type PayProfile, type RateVersion, type Rates, type ScheduleMark, type Slip, type Unit,
 } from '@/lib/payroll'
 
 export interface SavedMonth {
@@ -43,7 +43,7 @@ export interface PayRow {
   system: ReturnType<typeof leaveDaysInMonth> | null
   marks: Record<number, string | null>
   scheduled: { weekday: number; holiday: number }
-  yearToDate: LeaveCount
+  yearToDate: ReturnType<typeof leaveYearToDate>
 }
 
 const db = () => supabase!

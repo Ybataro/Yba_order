@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer, X } from 'lucide-react'
-import { PAID_LEAVE_TYPES, UNIT_LABEL, money } from '@/lib/payroll'
+import { EXTRA_LEAVE_TYPES, PAID_LEAVE_TYPES, UNIT_LABEL, money } from '@/lib/payroll'
 import { getLeaveTypeName } from '@/lib/leave'
 import type { PayRow } from './data'
 
@@ -92,6 +92,7 @@ function Slip({ row, month }: { row: PayRow; month: string }) {
             <div>本月：{attendance || '無請假、無遲到'}</div>
             <div>
               年度累計：特休 {yearToDate.annual}{d.annualLeaveDays > 0 && `／${d.annualLeaveDays}`} 天、事假 {yearToDate.personal} 天、病假 {yearToDate.sick} 天
+              {EXTRA_LEAVE_TYPES.filter((t) => yearToDate.others[t] > 0).map((t) => `、${getLeaveTypeName(t)} ${yearToDate.others[t]} 天`)}
               {d.hireDate && `\u3000${seniority(d.hireDate, month)}`}
             </div>
             {slip.insured > 0 && <div>投保薪資 {money(slip.insured)}{'\u3000'}公司負擔：勞保 {money(slip.employer.labor)}、健保 {money(slip.employer.health)}、勞退 {money(slip.employer.pension)}</div>}
