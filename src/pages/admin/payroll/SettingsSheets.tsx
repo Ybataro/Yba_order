@@ -26,6 +26,7 @@ export function ProfileSheet({ profile, isNew, rates, versions, month, staff, on
   const setAllowance = (index: number, patch: Partial<Allowance>) =>
     set({ allowances: d.allowances.map((a, i) => (i === index ? { ...a, ...patch } : a)) })
   const monthly = d.payType === 'monthly'
+  const parentalInvalid = !!d.parentalEnd && (!d.parentalStart || d.parentalEnd < d.parentalStart)
   const fee = premiums(d, rates)
   const carry = d.leaveCarry ?? { through: '', annual: 0, personal: 0, sick: 0 }
 
@@ -77,7 +78,7 @@ export function ProfileSheet({ profile, isNew, rates, versions, month, staff, on
             {confirmDelete ? '再按一次刪除' : <Trash2 size={18} />}
           </button>
         )}
-        <button onClick={submit} disabled={busy || !draft.fullName.trim()} className="btn-primary !h-11 flex-1 disabled:opacity-40">{busy ? '儲存中…' : '儲存'}</button>
+        <button onClick={submit} disabled={busy || !draft.fullName.trim() || parentalInvalid} className="btn-primary !h-11 flex-1 disabled:opacity-40">{busy ? '儲存中…' : '儲存'}</button>
       </>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="姓名"><TextInput value={draft.fullName} onChange={(fullName) => setDraft((p) => ({ ...p, fullName }))} /></Field>
@@ -152,6 +153,11 @@ export function ProfileSheet({ profile, isNew, rates, versions, month, staff, on
           <Field label="離職日" hint="離職才填"><TextInput type="date" value={d.leaveDate} onChange={(leaveDate) => set({ leaveDate })} /></Field>
           <Field label="今年特休天數"><NumberInput value={d.annualLeaveDays} step="0.5" onChange={(annualLeaveDays) => set({ annualLeaveDays })} /></Field>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="育嬰留停起日"><TextInput type="date" value={d.parentalStart ?? ''} onChange={(parentalStart) => set({ parentalStart })} /></Field>
+          <Field label="育嬰留停迄日" hint="未復職免填"><TextInput type="date" value={d.parentalEnd ?? ''} onChange={(parentalEnd) => set({ parentalEnd })} /></Field>
+        </div>
+        {parentalInvalid && <p className="text-[11px] text-status-danger">請確認育嬰留停起迄日（要有起日，且迄日不可早於起日）</p>}
         <Field label="啟用系統前的累計（截至哪個月）"><TextInput type="month" value={carry.through} onChange={(through) => set({ leaveCarry: { ...carry, through } })} /></Field>
         <div className="grid grid-cols-3 gap-3">
           {([['annual', '特休'], ['personal', '事假'], ['sick', '病假']] as const).map(([key, label]) => (

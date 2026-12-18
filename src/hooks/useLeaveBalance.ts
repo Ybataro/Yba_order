@@ -26,7 +26,7 @@ export function useLeaveBalance(staffId: string | null, year: number) {
     // 自動初始化缺少的假別
     const existing = (data ?? []) as LeaveBalance[]
     const missing = TRACKED_LEAVE_TYPES.filter(
-      (t) => !existing.find((b) => b.leave_type === t.id)
+      (t) => t.quota && !existing.find((b) => b.leave_type === t.id)
     )
 
     if (missing.length > 0) {

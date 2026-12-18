@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { TRACKED_LEAVE_TYPES, DAY_PARTS, calcLeaveDays, isPhotoRequired } from '@/lib/leave'
+import { TRACKED_LEAVE_TYPES, DAY_PARTS, calcLeaveDays, isPhotoRequired, remainingDays } from '@/lib/leave'
 import { useLeaveStore } from '@/stores/useLeaveStore'
 import { useLeaveBalance } from '@/hooks/useLeaveBalance'
 import { useToast } from '@/components/Toast'
@@ -71,8 +71,8 @@ export default function LeaveRequestModal({ open, onClose, staffId, staffName, s
 
   const leaveDays = useMemo(() => calcLeaveDays(startDate, endDate, dayPart), [startDate, endDate, dayPart])
 
-  const balance = balances.find((b) => b.leave_type === leaveType)
-  const remaining = balance ? balance.total_days - balance.used_days : null
+  const remaining = remainingDays(balances, leaveType)
+  const hint = TRACKED_LEAVE_TYPES.find((t) => t.id === leaveType)?.hint
   const overLimit = remaining !== null && leaveDays > remaining
 
   const needsPhoto = isPhotoRequired(leaveType)
@@ -185,11 +185,12 @@ export default function LeaveRequestModal({ open, onClose, staffId, staffName, s
           ))}
         </select>
         {remaining !== null && (
-          <p className={`text-xs mb-3 ${overLimit ? 'text-red-500 font-medium' : 'text-brand-lotus'}`}>
+          <p className={`text-xs ${overLimit ? 'text-red-500 font-medium' : 'text-brand-lotus'}`}>
             剩餘 {remaining} 天{overLimit ? ' ⚠️ 超過可用天數' : ''}
           </p>
         )}
-        {!remaining && <div className="mb-3" />}
+        {hint && <p className="text-xs text-brand-lotus">{hint}</p>}
+        <div className="mb-3" />
 
         {/* 其他假別名稱（選「其他」時顯示） */}
         {isOtherLeave && (
@@ -201,7 +202,7 @@ export default function LeaveRequestModal({ open, onClose, staffId, staffName, s
               type="text"
               value={otherLeaveTypeName}
               onChange={(e) => setOtherLeaveTypeName(e.target.value)}
-              placeholder="請填寫假別名稱（例如：陪產假、喪假）"
+              placeholder="請填寫假別名稱"
               className="w-full border rounded-lg px-3 py-2 text-sm"
             />
           </div>

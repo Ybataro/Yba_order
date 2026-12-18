@@ -597,6 +597,8 @@ export async function exportCalendarScheduleToPdf({
     bereavement_leave: { bg: [228, 235, 245], text: [55, 75, 110] },     // 灰藍
     maternity_leave:   { bg: [255, 250, 222], text: [200, 155, 10] },    // 亮黃
     prenatal_leave:    { bg: [255, 248, 220], text: [190, 145, 10] },    // 暖黃
+    paternity_leave:   { bg: [232, 226, 248], text: [69, 39, 160] },     // 靛紫（陪產）
+    injury_leave:      { bg: [235, 228, 224], text: [78, 52, 46] },      // 深棕（公傷）
     comp_leave:        { bg: [210, 245, 250], text: [0, 131, 143] },     // 青綠（補休）
     company_off:       { bg: [220, 228, 235], text: [80, 100, 120] },    // 灰藍（公休）
     late_early:        { bg: [255, 232, 222], text: [210, 80, 25] },     // 亮橘紅

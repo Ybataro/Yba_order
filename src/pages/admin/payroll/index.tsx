@@ -252,7 +252,7 @@ export default function Payroll() {
                           </span>
                           {r.slip.warnings.length > 0 && <AlertTriangle size={14} className="shrink-0 text-status-warning" />}
                           {r.slip.gross === 0
-                            ? <span className="text-xs text-brand-lotus">待輸入</span>
+                            ? <span className="text-xs text-brand-lotus">{r.slip.onParentalLeave ? '育嬰留停' : '待輸入'}</span>
                             : <span className="font-num tabular-nums text-base font-semibold text-brand-oak">{money(r.slip.net)}</span>}
                         </button>
                         <button onClick={() => setPanel({ type: 'profile', profile: r.profile, isNew: false })} aria-label={`${r.profile.fullName} 薪資設定`} className="p-3 text-brand-silver active:text-brand-oak">

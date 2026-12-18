@@ -25,6 +25,8 @@ export const ATTENDANCE_TYPES: AttendanceTypeDef[] = [
   { id: 'bereavement_leave', name: '喪假',       color: '#CFD8DC', textColor: '#37474F', category: 'leave',   countsAsWork: false },
   { id: 'maternity_leave',   name: '產假',       color: '#FFF9C4', textColor: '#F57F17', category: 'leave',   countsAsWork: false },
   { id: 'prenatal_leave',    name: '產檢假',     color: '#FFF9C4', textColor: '#F57F17', category: 'leave',   countsAsWork: false },
+  { id: 'paternity_leave',   name: '陪產假',     color: '#D1C4E9', textColor: '#4527A0', category: 'leave',   countsAsWork: false },
+  { id: 'injury_leave',      name: '公傷假',     color: '#D7CCC8', textColor: '#4E342E', category: 'leave',   countsAsWork: false },
   { id: 'comp_leave',        name: '補休',       color: '#B2EBF2', textColor: '#00838F', category: 'leave',   countsAsWork: false },
   { id: 'company_off',       name: '公休',       color: '#B0BEC5', textColor: '#37474F', category: 'company', countsAsWork: false },
   { id: 'late_early',        name: '遲到早退',   color: '#FFCCBC', textColor: '#BF360C', category: 'special', countsAsWork: true  },

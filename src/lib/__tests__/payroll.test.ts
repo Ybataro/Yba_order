@@ -4,6 +4,7 @@ import {
   type MonthInput, type PayProfile, type ProfileData, type Rates, type RateVersion,
 } from '../payroll'
 import sql from '../../../supabase/migrations/20261218010000_payroll.sql?raw'
+import { remainingDays } from '../leave'
 
 const R2026: Rates = {
   laborOrdinaryPct: 11.5, laborEmploymentPct: 1, laborEmployeeShare: 0.2, laborEmployerShare: 0.7,
@@ -205,5 +206,111 @@ describe('投保級距分級表（每年一套）', () => {
 
   it('貼上的級距文字：千分位與分隔逗號都能讀', () => {
     expect(parseGrades('31,800, 30900,31800\n45,800、11100')).toEqual([11100, 30900, 31800, 45800])
+  })
+})
+
+describe('假別給薪', () => {
+  const base = profile({ baseSalary: 36000, fullAttendance: 1500, hireDate: '2024-01-01', laborGrade: 38200, healthGrade: 38200, pensionGrade: 38200, transferFee: 15 })
+  const clean = computeSlip(base, input({}), R2026, '2026-11')
+
+  it('婚、喪、公、公傷、產檢、陪產、補休、國定假日：月薪照發、全勤不扣', () => {
+    const s = computeSlip(base, input({ paidLeaves: { marriage_leave: 14, bereavement_leave: 3, official_leave: 1, injury_leave: 2, prenatal_leave: 1, paternity_leave: 7, comp_leave: 1, public_holiday: 1 } }), R2026, '2026-11')
+    expect(s.net).toBe(clean.net)
+    expect(amountOf(s.earnings, '全勤獎金')).toBe(1500)
+  })
+
+  it('產假年資滿 6 個月全薪', () => {
+    expect(computeSlip(base, input({ paidLeaves: { maternity_leave: 30 } }), R2026, '2026-11').net).toBe(clean.net)
+  })
+
+  it('產假年資未滿 6 個月扣半薪，整月以 30 日計，全勤不扣', () => {
+    const fresh = profile({ ...base.data, hireDate: '2026-09-01' })
+    const s = computeSlip(fresh, input({ paidLeaves: { maternity_leave: 31 }, maternityStart: '2026-12-01' }), R2026, '2026-12')
+    expect(amountOf(s.deductions, '產假半薪')).toBe(18000)
+    expect(amountOf(s.earnings, '全勤獎金')).toBe(1500)
+  })
+
+  it('年資以產假開始日判斷，剛滿 6 個月算全薪', () => {
+    const p = profile({ ...base.data, hireDate: '2026-05-15' })
+    const half = (maternityStart: string) => amountOf(computeSlip(p, input({ paidLeaves: { maternity_leave: 10 }, maternityStart }), R2026, '2026-11').deductions, '產假半薪')
+    expect(half('2026-11-15')).toBeUndefined()
+    expect(half('2026-11-14')).toBe(6000)
+  })
+
+  it('其他假不自動扣薪，只提醒', () => {
+    const s = computeSlip(base, input({ paidLeaves: { other_leave: 2 } }), R2026, '2026-11')
+    expect(s.net).toBe(clean.net)
+    expect(s.warnings.join()).toContain('其他假 2 天')
+  })
+
+  const part = profile({ payType: 'hourly', weekdayRate: 200, holidayRate: 200, hireDate: '2024-01-01' })
+
+  it('時薪：全薪假與半薪假預設每天 8 小時並提醒', () => {
+    const s = computeSlip(part, input({ weekdayHours: 40, sickDays: 1, menstrualDays: 1, paidLeaves: { marriage_leave: 2 } }), R2026, '2026-11')
+    expect(amountOf(s.earnings, '有薪假')).toBe(200 * 16)
+    expect(amountOf(s.earnings, '半薪假')).toBe(200 * 16 / 2)
+    expect(s.warnings.join()).toContain('8 小時')
+  })
+
+  it('時薪：改填實際時數後照填的算', () => {
+    const s = computeSlip(part, input({ sickDays: 1, paidLeaves: { bereavement_leave: 3 }, paidLeaveHours: 12, halfLeaveHours: 4 }), R2026, '2026-11')
+    expect(amountOf(s.earnings, '有薪假')).toBe(2400)
+    expect(amountOf(s.earnings, '半薪假')).toBe(400)
+    expect(s.warnings.join()).not.toContain('8 小時')
+  })
+})
+
+describe('育嬰留停', () => {
+  const data = { baseSalary: 36000, fullAttendance: 1500, hireDate: '2024-01-01', laborGrade: 38200, healthGrade: 38200, pensionGrade: 38200, transferFee: 15 }
+  const slipFor = (parentalStart: string, parentalEnd: string, month: string) =>
+    computeSlip(profile({ ...data, parentalStart, parentalEnd }), input({}), R2026, month)
+
+  it('整月留停：不發薪、不扣保費、公司不負擔', () => {
+    const s = slipFor('2026-10-01', '', '2026-11')
+    expect([s.gross, s.net, s.employer.total, s.onParentalLeave]).toEqual([0, 0, 0, true])
+  })
+
+  it('月中開始留停：按日數給薪，月底在留停中不收健保', () => {
+    const s = slipFor('2026-11-16', '2027-05-15', '2026-11')
+    expect(amountOf(s.earnings, '本薪')).toBe(18000)
+    expect(amountOf(s.deductions, '11月健保')).toBeUndefined()
+    expect(amountOf(s.deductions, '11月勞保')).toBe(478)
+  })
+
+  it('月中復職：按日數給薪，月底在職收整月健保', () => {
+    const s = slipFor('2026-05-01', '2026-11-15', '2026-11')
+    expect(amountOf(s.earnings, '本薪')).toBe(18000)
+    expect(amountOf(s.deductions, '11月健保')).toBe(592)
+  })
+
+  it('留停期間以外的月份不受影響', () => {
+    expect(slipFor('2027-01-01', '', '2026-11').net).toBe(computeSlip(profile(data), input({}), R2026, '2026-11').net)
+  })
+})
+
+describe('系統假單帶入', () => {
+  const req = (leave_type: string, start_date: string, end_date: string) => ({ leave_type, start_date, end_date, day_part: 'full', status: 'approved' })
+
+  it('婚喪等假分類彙總；產假含休息日、並記下開始日', () => {
+    const marks = [{ date: '2026-11-07', attendance_type: 'rest_day' }]
+    const wedding = leaveDaysInMonth([req('marriage_leave', '2026-11-06', '2026-11-08')], marks, '2026-11')
+    expect(wedding.paidLeaves).toEqual({ marriage_leave: 2 })
+    const birth = leaveDaysInMonth([req('maternity_leave', '2026-10-28', '2026-11-10')], marks, '2026-11')
+    expect([birth.paidLeaves.maternity_leave, birth.maternityStart]).toEqual([10, '2026-10-28'])
+  })
+})
+
+describe('假別剩餘天數', () => {
+  const bal = (leave_type: string, total_days: number, used_days: number) => ({ leave_type, total_days, used_days })
+  const balances = [bal('personal_leave', 14, 9), bal('family_care_leave', 7, 3), bal('marriage_leave', 14, 8)]
+
+  it('家庭照顧假併入事假計算', () => {
+    expect(remainingDays(balances, 'personal_leave')).toBe(2)
+    expect(remainingDays(balances, 'family_care_leave')).toBe(2)
+  })
+
+  it('婚假 14 天；沒有年度額度的假別不顯示剩餘', () => {
+    expect(remainingDays(balances, 'marriage_leave')).toBe(6)
+    expect(remainingDays(balances, 'bereavement_leave')).toBeNull()
   })
 })

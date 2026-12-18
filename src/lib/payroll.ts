@@ -44,6 +44,9 @@ export interface ProfileData {
   hireDate: string
   leaveDate: string
   annualLeaveDays: number
+  /** 育嬰留停起訖（含當日）；迄日空白 = 尚未復職 */
+  parentalStart?: string
+  parentalEnd?: string
   /** 系統啟用前的當年度累計（截至 through 那個月） */
   leaveCarry?: LeaveCount & { through: string }
 }
@@ -128,6 +131,13 @@ export interface MonthInput {
   menstrualDays: number
   familyDays: number
   annualDays: number
+  /** 其餘假別（假別 id → 天數），除產假年資未滿 6 個月外一律全薪 */
+  paidLeaves: Record<string, number>
+  /** 產假開始日，判斷年資用 */
+  maternityStart?: string
+  /** 時薪人員請假應給薪的時數；未填以每天 8 小時估算 */
+  paidLeaveHours?: number
+  halfLeaveHours?: number
   adjustments: Adjustment[]
   note: string
 }
@@ -135,7 +145,7 @@ export interface MonthInput {
 export const emptyInput = (): MonthInput => ({
   days: [], weekdayHours: 0, holidayHours: 0, otLumpHours: 0,
   personalDays: 0, sickDays: 0, menstrualDays: 0, familyDays: 0, annualDays: 0,
-  adjustments: [], note: '',
+  paidLeaves: {}, adjustments: [], note: '',
 })
 
 export const emptyProfileData = (): ProfileData => ({
@@ -161,6 +171,8 @@ export interface Slip {
   insured: number
   employer: { labor: number; health: number; pension: number; total: number }
   warnings: string[]
+  /** 整個月都在育嬰留停 */
+  onParentalLeave?: boolean
 }
 
 export const money = (n: number) => n.toLocaleString('zh-TW')
@@ -191,16 +203,21 @@ export function monthBounds(month: string): { start: string; end: string; lastDa
   return { start: `${month}-01`, end: `${month}-${String(lastDay).padStart(2, '0')}`, lastDay }
 }
 
-/** 當月計薪日數（30 日制）：整月 30，月中到職/離職按實際日數 */
-export function employedDays(month: string, hireDate: string, leaveDate: string): number {
+const inParental = (date: string, start: string, end: string) => !!start && date >= start && (!end || date <= end)
+
+/** 當月計薪日數（30 日制）：整月 30，月中到職/離職/育嬰留停按實際日數 */
+export function employedDays(month: string, hireDate: string, leaveDate: string, parentalStart = '', parentalEnd = ''): number {
   const { start, end, lastDay } = monthBounds(month)
   if (hireDate && hireDate > end) return 0
   if (leaveDate && leaveDate < start) return 0
   const first = hireDate && hireDate > start ? Number(hireDate.slice(8, 10)) : 1
   const last = leaveDate && leaveDate < end ? Number(leaveDate.slice(8, 10)) : lastDay
   if (last < first) return 0
-  if (first === 1 && last === lastDay) return 30
-  return Math.min(last - first + 1, 30)
+  let worked = 0
+  for (let day = first; day <= last; day++) {
+    if (!inParental(`${month}-${String(day).padStart(2, '0')}`, parentalStart, parentalEnd)) worked++
+  }
+  return worked === lastDay ? 30 : Math.min(worked, 30)
 }
 
 export function ratesFor(versions: RateVersion[], month: string): Rates | null {
@@ -228,10 +245,39 @@ export function premiums(data: Pick<ProfileData, 'laborGrade' | 'healthGrade' | 
   }
 }
 
+/** 不在固定欄位裡的假別 */
+export const PAID_LEAVE_TYPES = [
+  'marriage_leave', 'bereavement_leave', 'official_leave', 'injury_leave', 'maternity_leave',
+  'prenatal_leave', 'paternity_leave', 'comp_leave', 'public_holiday', 'other_leave',
+] as const
+
+function sixMonthsAfter(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(y, m + 6, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m + 5, Math.min(d, lastDay))).toISOString().slice(0, 10)
+}
+
+/** 本月請假中「全薪」與「半薪」的天數（時薪人員換算時數用） */
+export function leavePayDays(hireDate: string, input: MonthInput, month: string) {
+  const paid = input.paidLeaves ?? {}
+  const maternity = paid.maternity_leave ?? 0
+  const maternityHalf = maternity > 0 && !!hireDate && sixMonthsAfter(hireDate) > (input.maternityStart || `${month}-01`)
+  // 「其他」假別規則不明，不自動給薪
+  const others = PAID_LEAVE_TYPES.filter((t) => t !== 'maternity_leave' && t !== 'other_leave').reduce((sum, t) => sum + (paid[t] ?? 0), 0)
+  return {
+    maternity,
+    maternityHalf,
+    full: others + (maternityHalf ? 0 : maternity),
+    half: input.sickDays + input.menstrualDays + (maternityHalf ? maternity : 0),
+  }
+}
+
 export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates, month: string): Slip {
   const p = profile.data
   const monthNo = Number(month.slice(5, 7))
-  const days = employedDays(month, p.hireDate, p.leaveDate)
+  const days = employedDays(month, p.hireDate, p.leaveDate, p.parentalStart, p.parentalEnd)
+  const onParentalLeave = days === 0 && employedDays(month, p.hireDate, p.leaveDate) > 0
+  const leavePay = leavePayDays(p.hireDate, input, month)
   const ratio = days / 30
   const monthly = p.payType === 'monthly'
   const warnings: string[] = []
@@ -259,10 +305,17 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   } else {
     earn('平日薪資', p.weekdayRate * input.weekdayHours, `${trim(input.weekdayHours)} 時 × ${p.weekdayRate}`)
     earn('假日薪資', p.holidayRate * input.holidayHours, `${trim(input.holidayHours)} 時 × ${p.holidayRate}`)
-    if (input.personalDays === 0) earn('全勤獎金', p.fullAttendance)
+    if (input.personalDays === 0 && days > 0) earn('全勤獎金', p.fullAttendance)
     earn('特休', p.weekdayRate * 8 * input.annualDays, `${trim(input.annualDays)} 天`)
+    const fullHours = leavePay.full > 0 ? input.paidLeaveHours ?? leavePay.full * 8 : 0
+    const halfHours = leavePay.half > 0 ? input.halfLeaveHours ?? leavePay.half * 8 : 0
+    earn('有薪假', p.weekdayRate * fullHours, `${trim(fullHours)} 時`)
+    earn('半薪假', p.weekdayRate * halfHours / 2, `${trim(halfHours)} 時 × 半薪`)
+    if ((leavePay.full > 0 && input.paidLeaveHours === undefined) || (leavePay.half > 0 && input.halfLeaveHours === undefined)) {
+      warnings.push(leavePay.maternity > 0 ? '產假天數含休息日，請改填實際應上班時數' : '請假時數先以每天 8 小時估算，請依排班修改')
+    }
   }
-  for (const a of p.allowances) earn(a.name, monthly ? a.amount * ratio : a.amount)
+  for (const a of p.allowances) earn(a.name, monthly ? a.amount * ratio : days > 0 ? a.amount : 0)
 
   // ── 加班 ──
   const overtimeHourly = monthly ? overtimeBase / 30 / 8 : p.weekdayRate
@@ -300,6 +353,11 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
     deduct('家庭照顧假', (p.baseSalary / 30) * input.familyDays, `${trim(input.familyDays)} 天`)
     deduct('病假扣半薪', (sickBase / 30) * input.sickDays / 2, `${trim(input.sickDays)} 天`)
     deduct('生理假半薪', (sickBase / 30) * input.menstrualDays / 2, `${trim(input.menstrualDays)} 天`)
+    if (leavePay.maternityHalf) {
+      // 整月產假以 30 日計
+      const counted = leavePay.maternity >= monthBounds(month).lastDay ? 30 : Math.min(leavePay.maternity, 30)
+      deduct('產假半薪', (sickBase / 30) * counted / 2, `${trim(leavePay.maternity)} 天，年資未滿 6 個月`)
+    }
     if (p.fullAttendance > 0 && input.personalDays === 0 && input.sickDays > 0) {
       deduct('扣比例全勤', Math.min((p.fullAttendance / 30) * input.sickDays, p.fullAttendance), `病假 ${trim(input.sickDays)} 天`)
     }
@@ -319,7 +377,9 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   // ── 勞健保、勞退 ──
   const fee = premiums(p, rates)
   // 健保以月底在保為準；勞保、勞退按在職日數
-  const onMonthEnd = days > 0 && (!p.leaveDate || p.leaveDate >= monthBounds(month).end)
+  const { end } = monthBounds(month)
+  // 育嬰留停期間公司免繳保費，自付部分由員工向勞保局遞延繳納，不從薪資扣
+  const onMonthEnd = days > 0 && (!p.leaveDate || p.leaveDate >= end) && !inParental(end, p.parentalStart ?? '', p.parentalEnd ?? '')
   const laborEmployee = round(fee.laborEmployee * ratio)
   const healthEmployee = onMonthEnd ? fee.healthEmployee : 0
   const pensionSelf = round(fee.pensionSelf * ratio)
@@ -345,7 +405,7 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   if (!monthly) {
     const lowest = Math.min(...[p.weekdayRate, p.holidayRate].filter((r) => r > 0))
     if (lowest < rates.minHourlyWage) warnings.push(`時薪 ${lowest} 低於最低工資 ${rates.minHourlyWage}`)
-    if (input.weekdayHours + input.holidayHours === 0) warnings.push('尚未輸入上班時數')
+    if (input.weekdayHours + input.holidayHours === 0 && days > 0) warnings.push('尚未輸入上班時數')
   }
   for (const [label, grade, list] of [
     ['勞保', p.laborGrade, rates.laborGrades],
@@ -356,12 +416,16 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   }
   // 勞保分級表另含部分工時的低級距，月薪人員不適用
   if (monthly && p.laborGrade > 0 && p.laborGrade < rates.minMonthlyWage) warnings.push(`勞保級距 ${money(p.laborGrade)} 低於最低工資 ${money(rates.minMonthlyWage)}`)
-  if (days < 30) warnings.push(`本月在職 ${days} 天，固定薪資按比例`)
+  if (onParentalLeave) warnings.push('育嬰留停中，本月不發固定薪資')
+  else if (days < 30) warnings.push(`本月在職 ${days} 天，固定薪資按比例`)
+  const otherDays = input.paidLeaves?.other_leave ?? 0
+  if (otherDays > 0) warnings.push(`其他假 ${trim(otherDays)} 天：系統不自動扣薪或給薪，需要請用本月加扣`)
+  if (leavePay.maternity > 0 && !p.hireDate) warnings.push('沒有到職日，產假先以全薪計')
   // 時薪還沒輸入時數時，負數是必然的，不重複提醒
   if (gross - totalDeductions < 0 && (monthly || gross > 0)) warnings.push('實領為負數')
 
   const insured = p.laborGrade || p.healthGrade || p.pensionGrade
-  return { earnings, deductions, gross, totalDeductions, net: gross - totalDeductions, insured, employer, warnings }
+  return { earnings, deductions, gross, totalDeductions, net: gross - totalDeductions, insured, employer, warnings, onParentalLeave }
 }
 
 // ── 從系統資料帶入 ─────────────────────────────────────────
@@ -391,8 +455,10 @@ const LEAVE_FIELD: Record<string, 'personalDays' | 'sickDays' | 'menstrualDays' 
 export function leaveDaysInMonth(requests: LeaveRecord[], schedules: ScheduleMark[], month: string) {
   const { start, end } = monthBounds(month)
   const byDate = new Map<string, { type: string; days: number }>()
+  const isLeave = (type: string) => type in LEAVE_FIELD || (PAID_LEAVE_TYPES as readonly string[]).includes(type)
+  let maternityStart: string | undefined
   for (const s of schedules) {
-    if (s.date >= start && s.date <= end && s.attendance_type && LEAVE_FIELD[s.attendance_type]) {
+    if (s.date >= start && s.date <= end && s.attendance_type && isLeave(s.attendance_type)) {
       byDate.set(s.date, { type: s.attendance_type, days: 1 })
     }
   }
@@ -401,22 +467,26 @@ export function leaveDaysInMonth(requests: LeaveRecord[], schedules: ScheduleMar
     if (r.end_date < start || r.start_date > end) continue
     if (r.status === 'pending') pending++
     if (r.status !== 'approved' && r.status !== 'manager_approved') continue
+    if (r.leave_type === 'maternity_leave' && (!maternityStart || r.start_date < maternityStart)) maternityStart = r.start_date
     const days = r.day_part === 'am' || r.day_part === 'pm' ? 0.5 : 1
     for (let t = Date.parse(r.start_date); t <= Date.parse(r.end_date); t += 86_400_000) {
       const date = new Date(t).toISOString().slice(0, 10)
       if (date < start || date > end) continue
       // 排班表已標成公休/例假的日子不算請假天數
       const mark = schedules.find((s) => s.date === date)?.attendance_type
-      if (mark === 'company_off' || mark === 'regular_leave' || mark === 'rest_day') continue
+      // 產假按日曆天計，不扣除
+      if (r.leave_type !== 'maternity_leave' && (mark === 'company_off' || mark === 'regular_leave' || mark === 'rest_day')) continue
       byDate.set(date, { type: r.leave_type, days })
     }
   }
   const totals = { personalDays: 0, sickDays: 0, menstrualDays: 0, familyDays: 0, annualDays: 0 }
+  const paidLeaves: Record<string, number> = {}
   for (const { type, days } of byDate.values()) {
     const field = LEAVE_FIELD[type]
     if (field) totals[field] += days
+    else if (isLeave(type)) paidLeaves[type] = (paidLeaves[type] ?? 0) + days
   }
-  return { ...totals, pending }
+  return { ...totals, paidLeaves, maternityStart, pending }
 }
 
 /** 當年度累計請假天數（到 month 為止），history 為本人各月的輸入 */

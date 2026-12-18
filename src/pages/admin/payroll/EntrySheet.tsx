@@ -2,9 +2,10 @@
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import {
-  computeSlip, dayKindFromSchedule, monthBounds, DAY_KIND_LABEL, UNIT_LABEL,
+  computeSlip, dayKindFromSchedule, leavePayDays, monthBounds, DAY_KIND_LABEL, PAID_LEAVE_TYPES, UNIT_LABEL,
   type DayKind, type DayRecord, type MonthInput, type Rates, money
 } from '@/lib/payroll'
+import { getLeaveTypeName } from '@/lib/leave'
 import type { PayRow } from './data'
 import { Heading, NumberInput, Sheet, TextInput } from './ui'
 
@@ -41,6 +42,11 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
   const dayRef = useRef<HTMLInputElement>(null)
   const slip = locked ? row.slip : computeSlip(profile, input, rates, month)
   const { lastDay } = monthBounds(month)
+  // 其餘假別：有輸入、或系統假單有資料的才列出
+  const paid = input.paidLeaves ?? {}
+  const systemPaid = row.system?.paidLeaves ?? {}
+  const listedLeaves = PAID_LEAVE_TYPES.filter((t) => t in paid || systemPaid[t] > 0)
+  const leavePay = leavePayDays(profile.data.hireDate, input, month)
 
   const change = (patch: Partial<MonthInput>) => {
     setInput((prev) => ({ ...prev, ...patch }))
@@ -185,7 +191,49 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
               <NumberInput value={input[key]} step="0.5" disabled={locked} onChange={(v) => change({ [key]: v })} />
             </label>
           ))}
+          {listedLeaves.map((type) => (
+            <label key={type} className="text-xs text-brand-mocha">
+              {getLeaveTypeName(type)}
+              {row.system && (systemPaid[type] ?? 0) !== (paid[type] ?? 0) && !locked && (
+                <button type="button" className="ml-1 text-status-info"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    change({ paidLeaves: { ...paid, [type]: systemPaid[type] ?? 0 }, ...(type === 'maternity_leave' && { maternityStart: row.system!.maternityStart }) })
+                  }}>
+                  系統 {systemPaid[type] ?? 0}
+                </button>
+              )}
+              <NumberInput value={paid[type] ?? 0} step="0.5" disabled={locked} onChange={(v) => change({ paidLeaves: { ...paid, [type]: v } })} />
+            </label>
+          ))}
         </div>
+        {!locked && (
+          <select value="" aria-label="新增其他假別"
+            onChange={(e) => change({ paidLeaves: { ...paid, [e.target.value]: paid[e.target.value] ?? 0 } })}
+            className="mt-2 h-9 rounded-input border border-gray-200 bg-white px-2 text-xs text-brand-mocha">
+            <option value="">＋ 婚假、喪假、產假…</option>
+            {PAID_LEAVE_TYPES.filter((t) => !listedLeaves.includes(t)).map((t) => <option key={t} value={t}>{getLeaveTypeName(t)}</option>)}
+          </select>
+        )}
+        {(paid.maternity_leave ?? 0) > 0 && (
+          <label className="block mt-2 text-xs text-brand-mocha">產假開始日（判斷年資是否滿 6 個月）
+            <TextInput type="date" disabled={locked} value={input.maternityStart ?? ''} onChange={(maternityStart) => change({ maternityStart })} />
+          </label>
+        )}
+        {hourly && (leavePay.full > 0 || leavePay.half > 0) && (
+          <div className="grid grid-cols-2 gap-3 mt-3">
+            {leavePay.full > 0 && (
+              <label className="text-xs text-brand-mocha">有薪假時數
+                <NumberInput value={input.paidLeaveHours ?? leavePay.full * 8} step="0.5" disabled={locked} onChange={(v) => change({ paidLeaveHours: v })} />
+              </label>
+            )}
+            {leavePay.half > 0 && (
+              <label className="text-xs text-brand-mocha">半薪假時數
+                <NumberInput value={input.halfLeaveHours ?? leavePay.half * 8} step="0.5" disabled={locked} onChange={(v) => change({ halfLeaveHours: v })} />
+              </label>
+            )}
+          </div>
+        )}
       </section>
 
       <section>

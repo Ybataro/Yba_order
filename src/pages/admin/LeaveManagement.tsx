@@ -266,6 +266,8 @@ export default function LeaveManagement() {
 }
 
 // ── 假別餘額 Tab ──────────────────────────────────────
+const QUOTA_TYPES = TRACKED_LEAVE_TYPES.filter((t) => t.quota)
+
 function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group: string }[] }) {
   const year = new Date().getFullYear()
   const [balanceMap, setBalanceMap] = useState<Record<string, LeaveBalance[]>>({})
@@ -337,7 +339,7 @@ function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group:
           <thead>
             <tr className="border-b">
               <th className="text-left py-2 text-brand-oak font-medium">員工</th>
-              {TRACKED_LEAVE_TYPES.map((t) => (
+              {QUOTA_TYPES.map((t) => (
                 <th key={t.id} className="text-center py-2 text-brand-oak font-medium px-2">{t.name}</th>
               ))}
             </tr>
@@ -349,7 +351,7 @@ function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group:
                   <span className="text-sm text-brand-oak font-medium">{staff.name}</span>
                   <span className="text-[10px] text-brand-lotus ml-1">({staff.group})</span>
                 </td>
-                {TRACKED_LEAVE_TYPES.map((t) => {
+                {QUOTA_TYPES.map((t) => {
                   const bal = getBalance(staff.id, t.id)
                   const used = bal ? Number(bal.used_days) : 0
                   const total = bal ? Number(bal.total_days) : t.defaultDays

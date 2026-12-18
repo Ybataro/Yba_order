@@ -100,6 +100,8 @@ export function buildRows(data: PayrollData, month: string, rates: Rates): PayRo
         prefill.menstrualDays = system.menstrualDays
         prefill.familyDays = system.familyDays
         prefill.annualDays = system.annualDays
+        prefill.paidLeaves = system.paidLeaves
+        prefill.maternityStart = system.maternityStart
       }
       const input: MonthInput = saved ? { ...emptyInput(), ...saved.input } : prefill
 

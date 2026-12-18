@@ -1,14 +1,23 @@
 // 請假系統常數與型別 — V2
 
 // ── 假別清單 ──────────────────────────────────────────────
+// quota：有年度額度（顯示剩餘天數、出現在假別餘額表）。其他假別依事件發生，不控額度
 export const TRACKED_LEAVE_TYPES = [
-  { id: 'annual_leave',   name: '特休',     defaultDays: 7,  requirePhoto: false },
-  { id: 'sick_leave',     name: '病假',     defaultDays: 30, requirePhoto: true  },
-  { id: 'personal_leave', name: '事假',     defaultDays: 14, requirePhoto: false },
-  { id: 'comp_leave',     name: '補休',     defaultDays: 0,  requirePhoto: false },
-  { id: 'public_holiday', name: '國定假日', defaultDays: 11, requirePhoto: false },
-  { id: 'marriage_leave', name: '婚假',     defaultDays: 8,  requirePhoto: false },
-  { id: 'other_leave',    name: '其他',     defaultDays: 0,  requirePhoto: false },
+  { id: 'annual_leave',      name: '特休',          defaultDays: 7,  requirePhoto: false, quota: true,  hint: '' },
+  { id: 'sick_leave',        name: '病假',          defaultDays: 30, requirePhoto: true,  quota: true,  hint: '半薪' },
+  { id: 'personal_leave',    name: '事假',          defaultDays: 14, requirePhoto: false, quota: true,  hint: '不給薪（含家庭照顧假）' },
+  { id: 'comp_leave',        name: '補休',          defaultDays: 0,  requirePhoto: false, quota: true,  hint: '' },
+  { id: 'public_holiday',    name: '國定假日',      defaultDays: 11, requirePhoto: false, quota: true,  hint: '' },
+  { id: 'marriage_leave',    name: '婚假',          defaultDays: 14, requirePhoto: false, quota: true,  hint: '全薪' },
+  { id: 'bereavement_leave', name: '喪假',          defaultDays: 0,  requirePhoto: false, quota: false, hint: '全薪。配偶、父母 8 天；子女、祖父母、配偶父母 6 天；兄弟姊妹、曾祖父母 3 天' },
+  { id: 'menstrual_leave',   name: '生理假',        defaultDays: 0,  requirePhoto: false, quota: false, hint: '每月 1 天，半薪' },
+  { id: 'family_care_leave', name: '家庭照顧假',    defaultDays: 7,  requirePhoto: false, quota: true,  hint: '併入事假計算，不給薪，不扣全勤' },
+  { id: 'prenatal_leave',    name: '產檢假',        defaultDays: 0,  requirePhoto: false, quota: false, hint: '每次懷孕 7 天，全薪' },
+  { id: 'maternity_leave',   name: '產假',          defaultDays: 0,  requirePhoto: false, quota: false, hint: '分娩 8 週（含例假日）。年資滿 6 個月全薪，未滿半薪' },
+  { id: 'paternity_leave',   name: '陪產檢及陪產假', defaultDays: 0,  requirePhoto: false, quota: false, hint: '共 7 天，全薪' },
+  { id: 'official_leave',    name: '公假',          defaultDays: 0,  requirePhoto: false, quota: false, hint: '全薪' },
+  { id: 'injury_leave',      name: '公傷病假',      defaultDays: 0,  requirePhoto: false, quota: false, hint: '職業災害，照原薪資' },
+  { id: 'other_leave',       name: '其他',          defaultDays: 0,  requirePhoto: false, quota: true,  hint: '' },
 ] as const
 
 // ── 時段 ──────────────────────────────────────────────────
@@ -111,6 +120,21 @@ export function calcLeaveDays(startDate: string, endDate: string, dayPart: DayPa
 
 export function getLeaveTypeName(id: string): string {
   return TRACKED_LEAVE_TYPES.find((t) => t.id === id)?.name ?? id
+}
+
+/** 剩餘天數；沒有年度額度的假別回傳 null。家庭照顧假併入事假計算 */
+export function remainingDays(balances: { leave_type: string; total_days: number; used_days: number }[], type: LeaveType): number | null {
+  if (!TRACKED_LEAVE_TYPES.find((t) => t.id === type)?.quota) return null
+  const find = (id: string) => balances.find((b) => b.leave_type === id)
+  const own = find(type)
+  if (!own) return null
+  const left = Number(own.total_days) - Number(own.used_days)
+  if (type === 'personal_leave') return left - Number(find('family_care_leave')?.used_days ?? 0)
+  if (type === 'family_care_leave') {
+    const personal = find('personal_leave')
+    return personal ? Math.min(left, Number(personal.total_days) - Number(personal.used_days) - Number(own.used_days)) : left
+  }
+  return left
 }
 
 /** 該假別是否要求上傳照片（病假） */

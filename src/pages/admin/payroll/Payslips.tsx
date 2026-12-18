@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer, X } from 'lucide-react'
-import { UNIT_LABEL, money } from '@/lib/payroll'
+import { PAID_LEAVE_TYPES, UNIT_LABEL, money } from '@/lib/payroll'
+import { getLeaveTypeName } from '@/lib/leave'
 import type { PayRow } from './data'
 
 const CSS = `
@@ -49,6 +50,7 @@ function Slip({ row, month }: { row: PayRow; month: string }) {
     input.annualDays > 0 && `特休 ${input.annualDays} 天`,
     input.menstrualDays > 0 && `生理假 ${input.menstrualDays} 天`,
     input.familyDays > 0 && `家庭照顧假 ${input.familyDays} 天`,
+    ...PAID_LEAVE_TYPES.map((t) => (input.paidLeaves?.[t] ?? 0) > 0 && `${getLeaveTypeName(t)} ${input.paidLeaves[t]} 天`),
   ].filter(Boolean).join('、')
 
   return (
@@ -108,7 +110,9 @@ function Slip({ row, month }: { row: PayRow; month: string }) {
   )
 }
 
-export default function Payslips({ rows, month, onClose }: { rows: PayRow[]; month: string; onClose: () => void }) {
+export default function Payslips({ rows: allRows, month, onClose }: { rows: PayRow[]; month: string; onClose: () => void }) {
+  // 整月育嬰留停且沒有任何金額的人不印
+  const rows = allRows.filter((r) => !(r.slip.onParentalLeave && r.slip.gross === 0 && r.slip.net === 0))
   const [only, setOnly] = useState('')
   const shown = only ? rows.filter((r) => r.profile.id === only) : rows
   const pages = Array.from({ length: Math.ceil(shown.length / 3) }, (_, i) => shown.slice(i * 3, i * 3 + 3))
