@@ -270,6 +270,12 @@ describe('育嬰留停', () => {
     expect([s.gross, s.net, s.employer.total, s.onParentalLeave]).toEqual([0, 0, 0, true])
   })
 
+  it('整月留停但那個月還填了請假天數：不倒扣、不變負數', () => {
+    const p = profile({ ...data, hireDate: '2026-09-01', parentalStart: '2026-10-01' })
+    const s = computeSlip(p, input({ sickDays: 2, paidLeaves: { maternity_leave: 30 } }), R2026, '2026-11')
+    expect([s.gross, s.net]).toEqual([0, 0])
+  })
+
   it('月中開始留停：按日數給薪，月底在留停中不收健保', () => {
     const s = slipFor('2026-11-16', '2027-05-15', '2026-11')
     expect(amountOf(s.earnings, '本薪')).toBe(18000)

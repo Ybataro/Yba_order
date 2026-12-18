@@ -307,11 +307,11 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
     earn('假日薪資', p.holidayRate * input.holidayHours, `${trim(input.holidayHours)} 時 × ${p.holidayRate}`)
     if (input.personalDays === 0 && days > 0) earn('全勤獎金', p.fullAttendance)
     earn('特休', p.weekdayRate * 8 * input.annualDays, `${trim(input.annualDays)} 天`)
-    const fullHours = leavePay.full > 0 ? input.paidLeaveHours ?? leavePay.full * 8 : 0
-    const halfHours = leavePay.half > 0 ? input.halfLeaveHours ?? leavePay.half * 8 : 0
+    const fullHours = days > 0 && leavePay.full > 0 ? input.paidLeaveHours ?? leavePay.full * 8 : 0
+    const halfHours = days > 0 && leavePay.half > 0 ? input.halfLeaveHours ?? leavePay.half * 8 : 0
     earn('有薪假', p.weekdayRate * fullHours, `${trim(fullHours)} 時`)
     earn('半薪假', p.weekdayRate * halfHours / 2, `${trim(halfHours)} 時 × 半薪`)
-    if ((leavePay.full > 0 && input.paidLeaveHours === undefined) || (leavePay.half > 0 && input.halfLeaveHours === undefined)) {
+    if (days > 0 && ((leavePay.full > 0 && input.paidLeaveHours === undefined) || (leavePay.half > 0 && input.halfLeaveHours === undefined))) {
       warnings.push(leavePay.maternity > 0 ? '產假天數含休息日，請改填實際應上班時數' : '請假時數先以每天 8 小時估算，請依排班修改')
     }
   }
@@ -347,8 +347,8 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   earn('休息日加班', restPay, `${trim(restHours)} 時`)
   for (const [label, v] of holidayPay) earn(label, v.pay, `${trim(v.hours)} 時`)
 
-  // ── 請假與遲到 ──
-  if (monthly) {
+  // ── 請假與遲到 ──（整月不在職或育嬰留停就沒有薪水可扣）
+  if (monthly && days > 0) {
     deduct('事假', (p.baseSalary / 30) * input.personalDays, `${trim(input.personalDays)} 天`)
     deduct('家庭照顧假', (p.baseSalary / 30) * input.familyDays, `${trim(input.familyDays)} 天`)
     deduct('病假扣半薪', (sickBase / 30) * input.sickDays / 2, `${trim(input.sickDays)} 天`)
