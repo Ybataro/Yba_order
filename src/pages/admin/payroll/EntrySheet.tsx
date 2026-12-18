@@ -128,7 +128,7 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
         <Heading>打卡紀錄{hourly && <span className="ml-1 text-[11px] font-normal text-brand-lotus">加班只填超過 8 小時的部分</span>}</Heading>
         {!locked && (
           <div className="grid grid-cols-[1fr_1fr_1fr_44px] gap-2 items-end">
-            <label className="text-[11px] text-brand-mocha">幾號
+            <label className="text-[11px] text-brand-mocha">加班遲到日期
               <NumberInput inputRef={dayRef} value={draft.day} step="1" placeholder="日" onEnter={addDraft} onChange={(day) => setDraft((d) => ({ ...d, day }))} />
             </label>
             <label className="text-[11px] text-brand-mocha">加班(時)
