@@ -75,6 +75,22 @@ export interface Rates {
   pensionEmployerPct: number
   minMonthlyWage: number
   minHourlyWage: number
+  /** 投保級距分級表，每年一套，跟著費率版本走 */
+  laborGrades?: number[]
+  healthGrades?: number[]
+  pensionGrades?: number[]
+}
+
+export type GradeListKey = 'laborGrades' | 'healthGrades' | 'pensionGrades'
+export type NumericRateKey = Exclude<keyof Rates, GradeListKey>
+
+/** 民國年，例如 '2027-01-01' → 116 */
+export const rocYear = (date: string) => Number(date.slice(0, 4)) - 1911
+
+/** 從貼上的文字取出級距金額；逗號可當千分位，也可當分隔 */
+export function parseGrades(text: string): number[] {
+  const found = (text.match(/\d{1,3}(?:,\d{3})+(?!\d)|\d+/g) ?? []).map((t) => Number(t.replaceAll(',', '')))
+  return [...new Set(found)].filter((n) => n > 0).sort((a, b) => a - b)
 }
 
 export interface RateVersion {
@@ -331,6 +347,15 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
     if (lowest < rates.minHourlyWage) warnings.push(`時薪 ${lowest} 低於最低工資 ${rates.minHourlyWage}`)
     if (input.weekdayHours + input.holidayHours === 0) warnings.push('尚未輸入上班時數')
   }
+  for (const [label, grade, list] of [
+    ['勞保', p.laborGrade, rates.laborGrades],
+    ['健保', p.healthGrade, rates.healthGrades],
+    ['勞退', p.pensionGrade, rates.pensionGrades],
+  ] as const) {
+    if (grade > 0 && list?.length && !list.includes(grade)) warnings.push(`${label}級距 ${money(grade)} 不在本月適用的分級表`)
+  }
+  // 勞保分級表另含部分工時的低級距，月薪人員不適用
+  if (monthly && p.laborGrade > 0 && p.laborGrade < rates.minMonthlyWage) warnings.push(`勞保級距 ${money(p.laborGrade)} 低於最低工資 ${money(rates.minMonthlyWage)}`)
   if (days < 30) warnings.push(`本月在職 ${days} 天，固定薪資按比例`)
   // 時薪還沒輸入時數時，負數是必然的，不重複提醒
   if (gross - totalDeductions < 0 && (monthly || gross > 0)) warnings.push('實領為負數')

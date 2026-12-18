@@ -117,10 +117,6 @@ export default function Payroll() {
   const monthLocked = rows.length > 0 && rows.every((r) => r.locked)
   const checked = rows.filter((r) => r.saved).length
   const flagged = rows.filter((r) => r.slip.warnings.length > 0)
-  const knownGrades = useMemo(() => {
-    const grades = (data?.profiles ?? []).flatMap((p) => [p.data.laborGrade, p.data.healthGrade, p.data.pensionGrade])
-    return [...new Set([...grades, rates?.minMonthlyWage ?? 0])].filter((g) => g > 0).sort((a, b) => a - b)
-  }, [data, rates])
 
   /** 寫入失敗的統一處理；解鎖過期時跳出密碼框，畫面上的輸入保留 */
   const attempt = useCallback(async (action: () => Promise<void>, done?: string) => {
@@ -287,7 +283,7 @@ export default function Payroll() {
 
             <div className="flex justify-center gap-6 py-1 text-xs text-status-info">
               <button onClick={() => setPanel({ type: 'profile', profile: newProfile(Math.max(0, ...data.profiles.map((p) => p.sortOrder)) + 1), isNew: true })}>＋ 新增人員</button>
-              <button onClick={() => setPanel({ type: 'rates' })}>費率與基本工資</button>
+              <button onClick={() => setPanel({ type: 'rates' })}>費率與分級表</button>
             </div>
           </>
         )}
@@ -306,7 +302,7 @@ export default function Payroll() {
       {panel?.type === 'slips' && <Payslips rows={rows} month={month} onClose={() => setPanel(null)} />}
 
       {panel?.type === 'profile' && data && rates && (
-        <ProfileSheet profile={panel.profile} isNew={panel.isNew} rates={rates} staff={data.staff} knownGrades={knownGrades}
+        <ProfileSheet profile={panel.profile} isNew={panel.isNew} rates={rates} versions={data.rates as RateVersion[]} month={month} staff={data.staff}
           onSave={(p) => attempt(async () => { await saveProfile(p); reload() }, '已儲存')}
           onDelete={(id) => attempt(async () => {
             try {

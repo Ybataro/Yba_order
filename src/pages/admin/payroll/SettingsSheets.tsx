@@ -2,17 +2,18 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
-  money, premiums, UNIT_LABEL, UNITS,
-  type Allowance, type HolidayDayBase, type PayProfile, type PayType, type ProfileData, type Rates, type RateVersion, type Unit,
+  money, parseGrades, premiums, rocYear, UNIT_LABEL, UNITS,
+  type Allowance, type GradeListKey, type HolidayDayBase, type NumericRateKey, type PayProfile, type PayType, type ProfileData, type Rates, type RateVersion, type Unit,
 } from '@/lib/payroll'
 import { Field, Heading, NumberInput, Select, Sheet, TextInput } from './ui'
 
-export function ProfileSheet({ profile, isNew, rates, staff, knownGrades, onSave, onDelete, onClose }: {
+export function ProfileSheet({ profile, isNew, rates, versions, month, staff, onSave, onDelete, onClose }: {
   profile: PayProfile
   isNew: boolean
   rates: Rates
+  versions: RateVersion[]
+  month: string
   staff: { id: string; name: string; group_id: string }[]
-  knownGrades: number[]
   onSave: (p: PayProfile) => Promise<boolean>
   onDelete: (id: string) => Promise<boolean>
   onClose: () => void
@@ -39,12 +40,29 @@ export function ProfileSheet({ profile, isNew, rates, staff, knownGrades, onSave
     if (ok) onClose()
   }
 
-  const grade = (label: string, key: 'laborGrade' | 'healthGrade' | 'pensionGrade', hint: string) => (
-    <Field label={label}>
-      <NumberInput value={d[key]} step="1" list="pay-grades" onChange={(v) => set({ [key]: v })} />
-      <span className="block mt-1 text-[11px] text-brand-lotus">{d[key] > 0 ? hint : '不投保'}</span>
-    </Field>
-  )
+  // 分級表年度：本月實際套用的版本；之後若已建立新年度版本一併提示
+  const firstDay = `${month}-01`
+  const current = [...versions].reverse().find((v) => v.effective_from <= firstDay)
+  const next = versions.find((v) => v.effective_from > firstDay)
+  const year = current ? rocYear(current.effective_from) : 0
+  const yearMissing = !!current && Number(month.slice(0, 4)) - 1911 > year
+
+  const grade = (label: string, key: 'laborGrade' | 'healthGrade' | 'pensionGrade', list: number[] | undefined, hint: string) => {
+    const value = d[key]
+    const unlisted = value > 0 && !list?.includes(value)
+    return (
+      <Field label={label}>
+        <Select value={String(value)} onChange={(v) => set({ [key]: Number(v) })} options={[
+          { value: '0', label: '不投保' },
+          ...(unlisted ? [{ value: String(value), label: `${money(value)}（不在 ${year} 年表）` }] : []),
+          ...(list ?? []).map((g) => ({ value: String(g), label: money(g) })),
+        ]} />
+        <span className={`block mt-1 text-[11px] ${unlisted ? 'text-status-warning' : 'text-brand-lotus'}`}>
+          {unlisted ? `不在 ${year} 年分級表，請重選` : value > 0 ? hint : ''}
+        </span>
+      </Field>
+    )
+  }
 
   return (
     <Sheet title={isNew ? '新增人員' : `${profile.fullName} 薪資設定`} subtitle="改了之後，未鎖定的月份會自動重算" onClose={onClose}
@@ -61,8 +79,6 @@ export function ProfileSheet({ profile, isNew, rates, staff, knownGrades, onSave
         )}
         <button onClick={submit} disabled={busy || !draft.fullName.trim()} className="btn-primary !h-11 flex-1 disabled:opacity-40">{busy ? '儲存中…' : '儲存'}</button>
       </>}>
-      <datalist id="pay-grades">{knownGrades.map((g) => <option key={g} value={g} />)}</datalist>
-
       <div className="grid grid-cols-2 gap-3">
         <Field label="姓名"><TextInput value={draft.fullName} onChange={(fullName) => setDraft((p) => ({ ...p, fullName }))} /></Field>
         <Field label="職稱"><TextInput value={d.title} onChange={(title) => set({ title })} /></Field>
@@ -115,11 +131,13 @@ export function ProfileSheet({ profile, isNew, rates, staff, knownGrades, onSave
       </section>
 
       <section className="space-y-3">
-        <Heading>勞健保・勞退（填級距，金額自動帶出）</Heading>
+        <Heading aside={<span className="text-xs font-semibold text-brand-mocha">{year} 年分級表</span>}>勞健保・勞退（選級距，金額自動帶出）</Heading>
+        {yearMissing && <p className="text-[11px] text-status-warning">還沒有 {Number(month.slice(0, 4)) - 1911} 年的版本，暫用 {year} 年。請到「費率與基本工資」新增。</p>}
+        {next && <p className="text-[11px] text-brand-lotus">{rocYear(next.effective_from)} 年分級表自 {next.effective_from} 起換用（上方切換月份即可查看）。</p>}
         <div className="grid grid-cols-2 gap-3">
-          {grade('勞保級距', 'laborGrade', `自付 ${money(fee.laborEmployee)}／公司 ${money(fee.laborEmployer)}`)}
-          {grade('健保級距', 'healthGrade', `自付 ${money(fee.healthEmployee)}／公司 ${money(fee.healthEmployer)}`)}
-          {grade('勞退級距', 'pensionGrade', `公司 ${money(fee.pensionEmployer)}`)}
+          {grade('勞保級距', 'laborGrade', rates.laborGrades, `自付 ${money(fee.laborEmployee)}／公司 ${money(fee.laborEmployer)}`)}
+          {grade('健保級距', 'healthGrade', rates.healthGrades, `自付 ${money(fee.healthEmployee)}／公司 ${money(fee.healthEmployer)}`)}
+          {grade('勞退級距', 'pensionGrade', rates.pensionGrades, `公司 ${money(fee.pensionEmployer)}`)}
           <Field label="健保眷屬人數"><NumberInput value={d.dependents} step="1" onChange={(dependents) => set({ dependents })} /></Field>
           <Field label="勞退自提 %" hint={fee.pensionSelf > 0 ? money(fee.pensionSelf) : undefined}><NumberInput value={d.pensionSelfPct} step="1" onChange={(v) => set({ pensionSelfPct: Math.min(v, 6) })} /></Field>
           <Field label="轉帳手續費"><NumberInput value={d.transferFee} step="1" onChange={(transferFee) => set({ transferFee })} /></Field>
@@ -145,7 +163,11 @@ export function ProfileSheet({ profile, isNew, rates, staff, knownGrades, onSave
   )
 }
 
-const RATE_FIELDS: [keyof Rates, string, number?][] = [
+const GRADE_LISTS: [GradeListKey, string][] = [
+  ['laborGrades', '勞保分級表'], ['healthGrades', '健保分級表'], ['pensionGrades', '勞退分級表'],
+]
+
+const RATE_FIELDS: [NumericRateKey, string, number?][] = [
   ['minMonthlyWage', '最低月薪'], ['minHourlyWage', '最低時薪'],
   ['laborOrdinaryPct', '勞保普通事故 %'], ['laborEmploymentPct', '就業保險 %'],
   ['laborEmployeeShare', '勞保勞工負擔', 100], ['laborEmployerShare', '勞保公司負擔', 100],
@@ -166,12 +188,17 @@ export function RatesSheet({ versions, onSave, onClose }: {
 
   if (!editing) {
     return (
-      <Sheet title="費率與基本工資" subtitle="薪資月份自動套用當時生效的版本" onClose={onClose}
+      <Sheet title="費率與分級表" subtitle="每年一套，薪資月份自動套用當時生效的版本" onClose={onClose}
         footer={<button onClick={() => { if (latest) { setExisting(false); setEditing({ effective_from: '', data: { ...latest.data }, note: '' }) } }} className="btn-primary !h-11">新增版本</button>}>
         {[...versions].reverse().map((v) => (
           <button key={v.effective_from} onClick={() => { setExisting(true); setEditing(v) }} className="w-full text-left rounded-card border border-gray-100 p-3 active:bg-surface-section">
-            <p className="text-sm font-semibold text-brand-oak">{v.effective_from} 起生效</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-brand-oak">
+              {rocYear(v.effective_from)} 年
+              <span className="font-normal text-xs text-brand-lotus">{v.effective_from} 起生效</span>
+              {v === latest && <span className="ml-auto rounded-tag bg-brand-mocha px-2 py-0.5 text-[11px] font-normal text-white">最新</span>}
+            </p>
             <p className="text-xs text-brand-mocha mt-0.5">勞保 {v.data.laborOrdinaryPct + v.data.laborEmploymentPct}%・健保 {v.data.healthPct}%・最低月薪 {money(v.data.minMonthlyWage)}・時薪 {v.data.minHourlyWage}</p>
+            <p className="text-xs text-brand-mocha">分級表：{GRADE_LISTS.map(([key, label]) => `${label.slice(0, 2)} ${v.data[key]?.length ?? 0} 級`).join('・')}</p>
             {v.note && <p className="text-xs text-brand-lotus mt-0.5">{v.note}</p>}
           </button>
         ))}
@@ -181,7 +208,7 @@ export function RatesSheet({ versions, onSave, onClose }: {
 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(editing.effective_from)
   return (
-    <Sheet title="費率版本" onClose={() => setEditing(null)}
+    <Sheet title={valid ? `${rocYear(editing.effective_from)} 年費率與分級表` : '新增年度版本'} onClose={() => setEditing(null)}
       footer={<button disabled={!valid || busy} className="btn-primary !h-11 disabled:opacity-40"
         onClick={async () => {
           setBusy(true)
@@ -199,6 +226,13 @@ export function RatesSheet({ versions, onSave, onClose }: {
           </Field>
         ))}
       </div>
+      {GRADE_LISTS.map(([key, label]) => (
+        <Field key={key} label={label} hint={`${editing.data[key]?.length ?? 0} 級`}>
+          <textarea rows={3} defaultValue={editing.data[key]?.join('、') ?? ''}
+            onChange={(e) => setEditing({ ...editing, data: { ...editing.data, [key]: parseGrades(e.target.value) } })}
+            className="w-full rounded-input border border-gray-200 bg-surface-input p-3 text-sm font-num outline-none focus:border-brand-lotus" />
+        </Field>
+      ))}
       <Field label="備註"><TextInput value={editing.note ?? ''} onChange={(note) => setEditing({ ...editing, note })} /></Field>
     </Sheet>
   )

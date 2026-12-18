@@ -36,7 +36,7 @@ export function Sheet({ title, subtitle, onClose, footer, children }: {
 
 const inputClass = 'w-full h-11 rounded-input px-3 text-base outline-none border border-gray-200 focus:border-brand-lotus bg-surface-input disabled:opacity-60'
 
-export function NumberInput({ value, onChange, disabled, placeholder, onEnter, inputRef, step = 'any', list }: {
+export function NumberInput({ value, onChange, disabled, placeholder, onEnter, inputRef, step = 'any' }: {
   value: number
   onChange: (n: number) => void
   disabled?: boolean
@@ -44,7 +44,6 @@ export function NumberInput({ value, onChange, disabled, placeholder, onEnter, i
   onEnter?: () => void
   inputRef?: React.Ref<HTMLInputElement>
   step?: string
-  list?: string
 }) {
   return (
     <input
@@ -53,7 +52,6 @@ export function NumberInput({ value, onChange, disabled, placeholder, onEnter, i
       inputMode="decimal"
       min={0}
       step={step}
-      list={list}
       value={value || ''}
       placeholder={placeholder ?? '0'}
       disabled={disabled}

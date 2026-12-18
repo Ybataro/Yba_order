@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, premiums, ratesFor,
+  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, parseGrades, premiums, ratesFor,
   type MonthInput, type PayProfile, type ProfileData, type Rates, type RateVersion,
 } from '../payroll'
+import sql from '../../../supabase/migrations/20261218010000_payroll.sql?raw'
 
 const R2026: Rates = {
   laborOrdinaryPct: 11.5, laborEmploymentPct: 1, laborEmployeeShare: 0.2, laborEmployerShare: 0.7,
@@ -172,5 +173,37 @@ describe('請假帶入', () => {
       '2026-11',
     )
     expect(totals).toMatchObject({ sickDays: 0.5, personalDays: 1, annualDays: 1, pending: 1 })
+  })
+})
+
+describe('投保級距分級表（每年一套）', () => {
+  const seeded = (date: string) => JSON.parse(sql.match(new RegExp(`\\('${date}', '(\\{.*?\\})'`))![1]) as Rates
+
+  // 級數與最低級距依官方公告：勞保局分級表、衛福部健保分級表（116 年為預告草案）
+  it.each([
+    ['2026-01-01', 28, 58, 62],
+    ['2027-01-01', 28, 57, 62],
+  ])('%s 級數正確、健保最低級距等於最低工資', (date, labor, health, pension) => {
+    const r = seeded(date)
+    expect([r.laborGrades!.length, r.healthGrades!.length, r.pensionGrades!.length]).toEqual([labor, health, pension])
+    expect(r.healthGrades![0]).toBe(r.minMonthlyWage)
+    expect(r.laborGrades).toContain(r.minMonthlyWage)
+    expect(r.pensionGrades).toContain(r.minMonthlyWage)
+    for (const list of [r.laborGrades!, r.healthGrades!, r.pensionGrades!]) expect(list).toEqual([...list].sort((a, b) => a - b))
+  })
+
+  it('換年度後舊級距要提醒重選', () => {
+    const p = profile({ baseSalary: 36000, laborGrade: 29500, healthGrade: 29500, pensionGrade: 30300 })
+    const warningsOf = (date: string, month: string) => computeSlip(p, input({}), seeded(date), month).warnings.filter((w) => w.includes('級距'))
+    expect(warningsOf('2026-01-01', '2026-11')).toEqual([])
+    expect(warningsOf('2027-01-01', '2027-01')).toEqual([
+      '健保級距 29,500 不在本月適用的分級表',
+      '勞退級距 30,300 不在本月適用的分級表',
+      '勞保級距 29,500 低於最低工資 30,900',
+    ])
+  })
+
+  it('貼上的級距文字：千分位與分隔逗號都能讀', () => {
+    expect(parseGrades('31,800, 30900,31800\n45,800、11100')).toEqual([11100, 30900, 31800, 45800])
   })
 })

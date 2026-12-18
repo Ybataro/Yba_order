@@ -30,6 +30,7 @@ const menuGroups: MenuGroup[] = [
       { icon: FileText, label: '結帳歷史查詢', desc: '各店結帳紀錄及月報表', path: '/admin/settlement-history', color: 'bg-brand-amber' },
       { icon: Wallet, label: '雜支管理', desc: '查看/管理各店日常雜支紀錄', path: '/admin/expenses', color: 'bg-brand-camel' },
       { icon: CalendarOff, label: '請假管理', desc: '審核請假申請、管理假別餘額', path: '/admin/leave', color: 'bg-brand-lotus' },
+      { icon: Wallet, label: '薪資管理', desc: '每月薪資、薪資條列印（需薪資密碼）', path: '/admin/payroll', color: 'bg-brand-mocha' },
     ],
   },
   {
@@ -65,7 +66,6 @@ const menuGroups: MenuGroup[] = [
     items: [
       { icon: DollarSign, label: '叫貨價格統計', desc: '品項成本與加盟價格統計', path: '/admin/order-pricing', color: 'bg-brand-oak' },
       { icon: TrendingUp, label: '盈餘統計', desc: '月/年損益分析與費用管理', path: '/admin/profit-loss', color: 'bg-brand-amber' },
-      { icon: Wallet, label: '薪資管理', desc: '每月薪資、薪資條列印（需薪資密碼）', path: '/admin/payroll', color: 'bg-brand-mocha' },
       { icon: CloudSun, label: '天氣用量分析', desc: '天氣與營業額、叫貨量關聯分析', path: '/admin/weather-analysis', color: 'bg-brand-amber' },
       { icon: Clock, label: '工時統計', desc: '依職別統計每月排班工時與薪資', path: '/admin/schedule-stats', color: 'bg-brand-mocha' },
       { icon: Snowflake, label: '冷凍品統計', desc: '冷凍產品銷售數量與金額統計', path: '/admin/frozen-stats', color: 'bg-brand-blush' },
