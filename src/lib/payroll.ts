@@ -361,7 +361,7 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
     if (p.fullAttendance > 0 && input.personalDays === 0 && input.sickDays > 0) {
       deduct('扣比例全勤', Math.min((p.fullAttendance / 30) * input.sickDays, p.fullAttendance), `病假 ${trim(input.sickDays)} 天`)
     }
-  } else if (input.personalDays === 0 && input.sickDays > 0 && p.fullAttendance > 0) {
+  } else if (!monthly && days > 0 && input.personalDays === 0 && input.sickDays > 0 && p.fullAttendance > 0) {
     deduct('扣比例全勤', Math.min((p.fullAttendance / 30) * input.sickDays, p.fullAttendance), `病假 ${trim(input.sickDays)} 天`)
   }
   const lateMinutes = input.days.reduce((sum, d) => sum + num(d.lateMin), 0)

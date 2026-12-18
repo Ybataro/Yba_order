@@ -274,6 +274,9 @@ describe('育嬰留停', () => {
     const p = profile({ ...data, hireDate: '2026-09-01', parentalStart: '2026-10-01' })
     const s = computeSlip(p, input({ sickDays: 2, paidLeaves: { maternity_leave: 30 } }), R2026, '2026-11')
     expect([s.gross, s.net]).toEqual([0, 0])
+    const part = profile({ ...p.data, payType: 'hourly', weekdayRate: 200, holidayRate: 200, fullAttendance: 1500 })
+    const h = computeSlip(part, input({ sickDays: 2, paidLeaves: { marriage_leave: 3 } }), R2026, '2026-11')
+    expect([h.gross, h.net]).toEqual([0, 0])
   })
 
   it('月中開始留停：按日數給薪，月底在留停中不收健保', () => {
