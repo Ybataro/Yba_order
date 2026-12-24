@@ -31,6 +31,7 @@ export default function BonusSheet({ profiles, rows: payRows, month, onApply, at
   const [error, setError] = useState('')
   const [year, setYear] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
+  const [showLeft, setShowLeft] = useState(false)
   const [poolInput, setPoolInput] = useState<number | null>(null)
   const [stepPct, setStepPct] = useState(DEFAULT_SENIORITY_STEP_PCT)
   const [override, setOverride] = useState<Record<string, Override>>({})
@@ -120,6 +121,35 @@ export default function BonusSheet({ profiles, rows: payRows, month, onApply, at
   }
 
   const chip = 'text-[11px] rounded-tag bg-surface-section px-1.5 py-0.5 text-brand-mocha'
+  const leavers = plan.filter((x) => x.left)
+  type PlanPerson = (typeof plan)[number]
+  const renderGroups = (list: PlanPerson[]) =>
+    groupByUnit(list).map((g) => (
+      <div key={g.unit}>
+        <Heading aside={<span className="text-xs text-brand-lotus tabular-nums">實發 {money(sum(g.items.map((x) => x.amount)))}</span>}>
+          {UNIT_NAME[g.unit]}
+        </Heading>
+        <ul className="space-y-2">
+          {g.items.map((x) => (
+            <li key={x.key} className={`rounded-card border border-gray-100 p-3 space-y-2 ${x.left ? 'bg-gray-50' : ''}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-sm font-semibold text-brand-oak">
+                  {x.name}{x.left && <span className={`${chip} ml-2 font-normal`}>已離職</span>}
+                </p>
+                <p className="text-[11px] text-brand-lotus tabular-nums">年資 {x.years} 年・在職 {Number(x.months.toFixed(1))} 月・去年 {lastYearAmount(x.name) ? money(lastYearAmount(x.name)) : '—'}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Field label="職位"><NumberInput value={x.pos} onChange={(n) => patch(x.key, { pos: n })} step="0.1" /></Field>
+                <Field label="表現"><NumberInput value={x.perf} onChange={(n) => patch(x.key, { perf: n })} step="0.1" /></Field>
+                <Field label="實發" hint={`建議 ${money(x.suggested)}`}>
+                  <NumberInput value={x.amount} onChange={(n) => patch(x.key, { amount: n })} step="100" />
+                </Field>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))
 
   return (
     <Sheet title="年終獎金" subtitle="年度＝獎金所屬的營業年度（隔年年初發放）" onClose={onClose}
@@ -177,32 +207,17 @@ export default function BonusSheet({ profiles, rows: payRows, month, onApply, at
                 建議金額＝總額依「在職月數 × 年資加成 × 職位 × 表現」的比例分配，四捨五入到百位。總額預設為去年實發；盈餘統計資料建立後可再加入參考。
                 工讀預設職位 0.1、店長／領班 1.2；已離職者表現預設 0（不發），要發請改成 1。實發沒手動改就跟著建議走。
               </p>
-              {groupByUnit(plan).map((g) => (
-                <div key={g.unit}>
-                  <Heading aside={<span className="text-xs text-brand-lotus tabular-nums">實發 {money(sum(g.items.map((x) => x.amount)))}</span>}>
-                    {UNIT_NAME[g.unit]}
-                  </Heading>
-                  <ul className="space-y-2">
-                    {g.items.map((x) => (
-                      <li key={x.key} className={`rounded-card border border-gray-100 p-3 space-y-2 ${x.left ? 'bg-gray-50' : ''}`}>
-                        <div className="flex items-baseline justify-between gap-2">
-                          <p className="text-sm font-semibold text-brand-oak">
-                            {x.name}{x.left && <span className={`${chip} ml-2 font-normal`}>已離職</span>}
-                          </p>
-                          <p className="text-[11px] text-brand-lotus tabular-nums">年資 {x.years} 年・在職 {Number(x.months.toFixed(1))} 月・去年 {lastYearAmount(x.name) ? money(lastYearAmount(x.name)) : '—'}</p>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <Field label="職位"><NumberInput value={x.pos} onChange={(n) => patch(x.key, { pos: n })} step="0.1" /></Field>
-                          <Field label="表現"><NumberInput value={x.perf} onChange={(n) => patch(x.key, { perf: n })} step="0.1" /></Field>
-                          <Field label="實發" hint={`建議 ${money(x.suggested)}`}>
-                            <NumberInput value={x.amount} onChange={(n) => patch(x.key, { amount: n })} step="100" />
-                          </Field>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+              {renderGroups(plan.filter((x) => !x.left))}
+              {leavers.length > 0 && (
+                <div className="space-y-4">
+                  <button onClick={() => setShowLeft((v) => !v)} aria-expanded={showLeft}
+                    className="flex w-full items-center justify-between rounded-card bg-surface-section px-3 py-2.5 text-sm text-brand-mocha">
+                    <span>已離職 {leavers.length} 人・實發 {money(sum(leavers.map((x) => x.amount)))}</span>
+                    <span className="text-xs text-status-info">{showLeft ? '收合' : '展開'}</span>
+                  </button>
+                  {showLeft && renderGroups(leavers)}
                 </div>
-              ))}
+              )}
               <p className="text-xs text-brand-lotus tabular-nums">
                 實發合計 {money(payloadTotal)}・與總額差 {money(payloadTotal - pool)}
               </p>
