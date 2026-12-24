@@ -271,7 +271,7 @@ export default function Payroll() {
             })}
 
             {imported ? (
-              <p className="py-2 text-center text-xs text-brand-lotus">歷史資料（自 Excel 薪資總表匯入），僅供查看與列印</p>
+              <p className="py-2 text-center text-xs text-brand-lotus">歷史資料（自 Excel 薪資總表匯入），僅供查看與列印。公司負擔只含 Excel 有記載的項目，2024 年與部分 2025 年沒有勞保、健保的公司負擔。</p>
             ) : monthLocked ? (
               <button
                 onClick={() => {
