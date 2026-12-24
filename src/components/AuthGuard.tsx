@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useParams, Outlet } from 'react-router-dom'
+import { useParams, useLocation, Outlet } from 'react-router-dom'
 import { getSession, isAuthorized, clearSession, getRoleHomePath, type AuthSession, type RoleRequirement } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import PinEntry from '@/pages/PinEntry'
@@ -33,12 +33,15 @@ export default function AuthGuard({ requiredRole }: AuthGuardProps) {
   const [session, setSessionState] = useState<AuthSession | null>(() => getSession())
   const [hasPins, setHasPins] = useState<boolean | null>(() => getCachedHasPins())
 
+  // 從根路徑（直接輸入網址）進來的，登入後一律去自己的首頁（管理者什麼頁面都有權限，不送走就會停在樂華店）
+  const fromRoot = (useLocation().state as { fromRoot?: boolean } | null)?.fromRoot === true
+
   const handleSuccess = useCallback((s: AuthSession) => {
     setSessionState(s)
-    if (!isAuthorized(s, requiredRole, storeId)) {
+    if (fromRoot || !isAuthorized(s, requiredRole, storeId)) {
       window.location.href = getRoleHomePath(s)
     }
-  }, [requiredRole, storeId])
+  }, [requiredRole, storeId, fromRoot])
 
   // 憑證在資料庫端已失效（例如 PIN 被改）就回到登入畫面，避免寫入被靜默擋下
   // 查詢本身失敗（離線）不登出

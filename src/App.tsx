@@ -4,6 +4,7 @@ import { ToastProvider } from '@/components/Toast'
 import { useInitStores } from '@/hooks/useInitStores'
 import { useVersionCheck } from '@/hooks/useVersionCheck'
 import AuthGuard from '@/components/AuthGuard'
+import { getSession, getRoleHomePath } from '@/lib/auth'
 import ScheduleGuard from '@/components/ScheduleGuard'
 import ErrorBoundary from '@/components/ErrorBoundary'
 import OfflineBanner from '@/components/OfflineBanner'
@@ -70,6 +71,12 @@ const SopManager = lazy(() => import('@/pages/admin/SopManager'))
 const SopDetail = lazy(() => import('@/pages/admin/SopDetail'))
 const OrderVisibility = lazy(() => import('@/pages/admin/OrderVisibility'))
 
+// 直接輸入網址（根路徑）：已登入就去自己的首頁；未登入先到登入畫面，登入成功後 AuthGuard 依 fromRoot 送去首頁
+export function RootRedirect() {
+  const session = getSession()
+  return <Navigate to={session ? getRoleHomePath(session) : '/store/lehua'} replace state={{ fromRoot: true }} />
+}
+
 function Loading() {
   return (
     <div className="flex items-center justify-center py-20 text-sm text-brand-lotus">
@@ -130,7 +137,7 @@ function App() {
             {/* 手機寬度路由（現有全部） */}
             <Route element={<NarrowLayout />}>
               {/* Default redirect */}
-              <Route path="/" element={<Navigate to="/store/lehua" replace />} />
+              <Route path="/" element={<RootRedirect />} />
 
               {/* Store routes */}
               <Route element={<AuthGuard requiredRole="store" />}>
