@@ -6,6 +6,7 @@ import {
   computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, monthBounds, unitTotals, UNIT_LABEL, UNITS,
   type LeaveRecord, type MonthInput, type PayProfile, type RateVersion, type Rates, type ScheduleMark, type Slip, type Unit,
 } from '@/lib/payroll'
+import type { SlipRecord } from '@/lib/payrollReport'
 
 export interface SavedMonth {
   profile_id: string
@@ -162,6 +163,21 @@ export async function deleteProfile(id: string) {
 
 export async function saveRates(version: RateVersion) {
   must(await db().from('payroll_rates').upsert(version))
+}
+
+// ── 歷史薪資單（人員總表、個人歷程、人事成本報表用） ───────────────
+
+/** 已鎖定的薪資單。伺服器單次回傳筆數有上限（鎖定月份越來越多），所以一直讀到空頁才停，不依賴上限是多少 */
+export async function loadSlips(profileIds?: string[]): Promise<SlipRecord[]> {
+  const records: SlipRecord[] = []
+  for (;;) {
+    let query = db().from('payroll_months').select('month, profile_id, slip').not('slip', 'is', null)
+      .order('month').order('profile_id').range(records.length, records.length + 999)
+    if (profileIds) query = query.in('profile_id', profileIds)
+    const page = must(await query) as SlipRecord[]
+    if (page.length === 0) return records
+    records.push(...page)
+  }
 }
 
 // ── 年終獎金 ────────────────────────────────────────────────
