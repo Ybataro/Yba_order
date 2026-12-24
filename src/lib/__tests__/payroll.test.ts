@@ -114,6 +114,26 @@ describe('到職離職與時薪制', () => {
     expect(employedDays('2026-11', '2026-12-01', '')).toBe(0)
   })
 
+  it('本月不扣勞保／健保：員工不扣、公司負擔也不算；沒勾的那一項照常，勞退不受影響', () => {
+    const p = profile({ ...monthly.data, laborGrade: 45800, healthGrade: 45800, pensionGrade: 45800 })
+    const normal = computeSlip(p, input({}), R2026, '2026-11')
+    const noHealth = computeSlip(p, input({ skipHealth: true }), R2026, '2026-11')
+    const neither = computeSlip(p, input({ skipLabor: true, skipHealth: true }), R2026, '2026-11')
+
+    expect(amountOf(normal.deductions, '11月健保')).toBeGreaterThan(0)
+    expect(amountOf(noHealth.deductions, '11月健保')).toBeUndefined()
+    expect(noHealth.employer.health).toBe(0)
+    expect(noHealth.employer.labor).toBe(normal.employer.labor) // 勞保照常
+    expect(amountOf(noHealth.deductions, '11月勞保')).toBe(amountOf(normal.deductions, '11月勞保'))
+
+    expect(neither.deductions.some((l) => /勞保|健保/.test(l.label))).toBe(false)
+    expect([neither.employer.labor, neither.employer.health]).toEqual([0, 0])
+    expect(neither.employer.pension).toBe(normal.employer.pension)
+    // 少扣的錢就是實領多的錢
+    expect(neither.net - normal.net).toBe((normal.totalDeductions - neither.totalDeductions))
+    expect(neither.net).toBeGreaterThan(normal.net)
+  })
+
   it('月中離職：固定薪資按比例、勞保按日、健保不收', () => {
     const p = profile({ ...monthly.data, leaveDate: '2026-11-15', laborGrade: 45800, healthGrade: 45800 })
     const slip = computeSlip(p, input({}), R2026, '2026-11')

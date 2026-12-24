@@ -139,6 +139,9 @@ export interface MonthInput {
   /** 時薪人員請假應給薪的時數；未填以每天 8 小時估算 */
   paidLeaveHours?: number
   halfLeaveHours?: number
+  /** 本月不扣勞保／健保（含公司負擔）：部分工時、當月加退保、由別處投保等 */
+  skipLabor?: boolean
+  skipHealth?: boolean
   adjustments: Adjustment[]
   note: string
 }
@@ -390,8 +393,10 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   const { end } = monthBounds(month)
   // 育嬰留停期間公司免繳保費，自付部分由員工向勞保局遞延繳納，不從薪資扣
   const onMonthEnd = days > 0 && (!p.leaveDate || p.leaveDate >= end) && !inParental(end, p.parentalStart ?? '', p.parentalEnd ?? '')
-  const laborEmployee = round(fee.laborEmployee * ratio)
-  const healthEmployee = onMonthEnd ? fee.healthEmployee : 0
+  const laborOn = !input.skipLabor
+  const healthOn = onMonthEnd && !input.skipHealth
+  const laborEmployee = laborOn ? round(fee.laborEmployee * ratio) : 0
+  const healthEmployee = healthOn ? fee.healthEmployee : 0
   const pensionSelf = round(fee.pensionSelf * ratio)
   deduct(`${monthNo}月勞保`, laborEmployee)
   deduct(`${monthNo}月健保${p.dependents > 0 ? `(眷${p.dependents})` : ''}`, healthEmployee)
@@ -399,8 +404,8 @@ export function computeSlip(profile: PayProfile, input: MonthInput, rates: Rates
   if (days > 0) deduct('轉帳手續費', p.transferFee)
 
   const employer = {
-    labor: round(fee.laborEmployer * ratio),
-    health: onMonthEnd ? fee.healthEmployer : 0,
+    labor: laborOn ? round(fee.laborEmployer * ratio) : 0,
+    health: healthOn ? fee.healthEmployer : 0,
     pension: round(fee.pensionEmployer * ratio),
     total: 0,
   }

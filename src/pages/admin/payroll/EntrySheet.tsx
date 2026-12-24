@@ -11,11 +11,19 @@ import { Heading, NumberInput, Sheet, TextInput } from './ui'
 
 const KIND_ORDER: DayKind[] = ['weekday', 'restday', 'holiday']
 const WEEKDAY_NAME = '日一二三四五六'
+// 項目名稱照 Excel 薪資總表（2024–2026）最常出現的寫法
 const QUICK_ADJUSTMENTS = [
   { label: '健檢補助', amount: 1100 },
   { label: '節日獎金', amount: 1000 },
   { label: '達標獎金', amount: 0 },
+  { label: '計時獎金', amount: 0 },
+  { label: '學習獎金', amount: 0 },
+  { label: '帶領獎金', amount: 0 },
+  { label: '特休結算', amount: 0 },
+  { label: '交通津貼', amount: 0 },
   { label: '其他獎金', amount: 0 },
+  { label: '颱風無薪假', amount: 0, deduct: true },
+  { label: '預扣所得稅', amount: 0, deduct: true },
   { label: '其他扣款', amount: 0, deduct: true },
 ]
 // 事假、病假、特休固定顯示；其餘假別有請（或系統查到）才出現，其他的從下拉新增
@@ -278,6 +286,19 @@ export default function EntrySheet({ row, month, rates, position, total, onSave,
             )
           })}
         </ul>
+      </section>
+
+      <section>
+        <Heading>本月勞健保</Heading>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-brand-oak">
+          {([['skipLabor', '本月不扣勞保'], ['skipHealth', '本月不扣健保']] as const).map(([key, text]) => (
+            <label key={key} className="flex items-center gap-2">
+              <input type="checkbox" disabled={locked} checked={!!input[key]} onChange={(e) => change({ [key]: e.target.checked })} className="h-4 w-4" />
+              {text}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-brand-lotus">勾選後該項不從薪資扣，公司負擔也不計（例如部分工時、當月加退保、由別處投保）。</p>
       </section>
 
       <section>
