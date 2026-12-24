@@ -308,7 +308,7 @@ export default function Payroll() {
 
       {panel?.type === 'batch' && <BatchSheet rows={rows} month={month} onApply={save} onClose={() => setPanel(null)} />}
 
-      {panel?.type === 'bonus' && data && <BonusSheet profiles={data.profiles} attempt={attempt} busy={busy} onClose={() => setPanel(null)} />}
+      {panel?.type === 'bonus' && data && <BonusSheet profiles={data.profiles} rows={rows} month={month} onApply={save} attempt={attempt} busy={busy} onClose={() => setPanel(null)} />}
 
       {panel?.type === 'slips' && <Payslips rows={rows} month={month} onClose={() => setPanel(null)} />}
 

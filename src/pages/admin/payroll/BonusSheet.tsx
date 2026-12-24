@@ -1,8 +1,8 @@
 /** 年終獎金專區：歷年發放紀錄 ＋ 依在職月數、年資、職位、表現按比例推算建議金額 */
 import { useEffect, useMemo, useState } from 'react'
-import { money, UNIT_LABEL, UNITS, type PayProfile } from '@/lib/payroll'
-import { bonusMonths, defaultPositionCoef, DEFAULT_SENIORITY_STEP_PCT, serviceYears, suggestBonus } from '@/lib/payrollBonus'
-import { loadBonus, saveBonus, type BonusRow } from './data'
+import { money, UNIT_LABEL, UNITS, type MonthInput, type PayProfile } from '@/lib/payroll'
+import { bonusLabel, bonusMonths, defaultPositionCoef, DEFAULT_SENIORITY_STEP_PCT, planBonusPayout, serviceYears, suggestBonus, withBonus } from '@/lib/payrollBonus'
+import { loadBonus, saveBonus, type BonusRow, type PayRow } from './data'
 import { Field, Heading, NumberInput, Sheet } from './ui'
 
 type SavedRow = BonusRow & { id: string }
@@ -17,8 +17,12 @@ const groupByUnit = <T extends { unit: string }>(list: T[]) =>
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
 
-export default function BonusSheet({ profiles, attempt, busy, onClose }: {
+export default function BonusSheet({ profiles, rows: payRows, month, onApply, attempt, busy, onClose }: {
   profiles: PayProfile[]
+  /** 薪資頁目前月份的名單，年終金額寫進這個月的加項 */
+  rows: PayRow[]
+  month: string
+  onApply: (items: { profileId: string; input: MonthInput }[]) => Promise<boolean>
   attempt: (action: () => Promise<void>, done?: string) => Promise<boolean>
   busy: boolean
   onClose: () => void
@@ -98,6 +102,17 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
   const payloadTotal = sum(payload.map((r) => r.amount))
   const extraTotal = sum(payload.filter((r) => r.note).map((r) => r.amount))
   const canEdit = planning || editing
+
+  // 寫入薪資：只用已儲存的正式年終（不含補發），不用畫面上還沒存的修改
+  const payout = planBonusPayout(
+    year ?? 0,
+    savedOfYear.filter((r) => !r.note),
+    payRows.map((r) => ({ id: r.profile.id, name: r.profile.fullName, unit: r.profile.unit, locked: r.locked, adjustments: r.input.adjustments })),
+  )
+  const writePayout = () => onApply(payout.pending.map((x) => {
+    const row = payRows.find((r) => r.profile.id === x.id)!
+    return { profileId: x.id, input: withBonus(row.input, year!, x.amount) }
+  }))
 
   const submit = async () => {
     const ok = await attempt(async () => { await saveBonus(payload); apply(await loadBonus()) }, '年終獎金已儲存')
@@ -217,6 +232,26 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
               <p className="text-xs text-brand-lotus tabular-nums">
                 合計 {money(payloadTotal)}{extraTotal > 0 && `（含補發 ${money(extraTotal)}）`}
               </p>
+
+              {!editing && payout.pending.length + payout.written + payout.skipped.length > 0 && (
+                <div className="rounded-card bg-surface-section p-3 space-y-2">
+                  <Heading>寫入 {month} 薪資</Heading>
+                  <p className="text-xs text-brand-lotus leading-relaxed">
+                    寫入「{bonusLabel(year)}」到該月每個人的加項，會一起計入實領與薪資條；重複寫入只會更新金額，不會疊加。
+                    要寫入別的月份，請先關閉視窗，在薪資頁改選月份。
+                  </p>
+                  {payout.skipped.length > 0 && (
+                    <ul className="text-xs text-status-warning space-y-0.5">
+                      {payout.skipped.map((x) => <li key={x.name}>{x.name} {money(x.amount)}：{x.reason}，沒有寫入</li>)}
+                    </ul>
+                  )}
+                  <button onClick={writePayout} disabled={busy || payout.pending.length === 0} className="btn-secondary !h-11 disabled:opacity-40">
+                    {payout.pending.length === 0
+                      ? `已寫入 ${payout.written} 人`
+                      : `寫入 ${payout.pending.length} 人・合計 ${money(sum(payout.pending.map((x) => x.amount)))}`}
+                  </button>
+                </div>
+              )}
             </section>
           )}
         </>

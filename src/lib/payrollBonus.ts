@@ -34,6 +34,47 @@ export interface BonusPerson {
   perf: number
 }
 
+export const bonusLabel = (year: number) => `${year}年度年終獎金`
+
+export interface PayoutTarget {
+  id: string
+  name: string
+  unit: string
+  locked: boolean
+  adjustments: { label: string; amount: number }[]
+}
+
+/**
+ * 把某年度已儲存的年終獎金對到當月薪資名單：
+ * 先比姓名＋單位，單位對不上時姓名只有一人才採用；已鎖定、對不到的列入 skipped 讓人手動處理。
+ * pending ＝ 還沒寫入或金額不同的人（同項目名稱重複寫入會覆蓋，不會疊加）
+ */
+export function planBonusPayout(
+  year: number,
+  bonus: { unit: string; name: string; amount: number }[],
+  targets: PayoutTarget[],
+) {
+  const label = bonusLabel(year)
+  const pending: { id: string; name: string; amount: number }[] = []
+  const skipped: { name: string; amount: number; reason: '已鎖定' | '不在本月名單' }[] = []
+  let written = 0
+  for (const b of bonus.filter((x) => x.amount > 0)) {
+    const hits = targets.filter((t) => t.name === b.name)
+    const target = hits.find((t) => t.unit === b.unit) ?? (hits.length === 1 ? hits[0] : undefined)
+    if (!target) skipped.push({ name: b.name, amount: b.amount, reason: '不在本月名單' })
+    else if (target.locked) skipped.push({ name: b.name, amount: b.amount, reason: '已鎖定' })
+    else if (target.adjustments.some((a) => a.label === label && a.amount === b.amount)) written++
+    else pending.push({ id: target.id, name: b.name, amount: b.amount })
+  }
+  return { pending, skipped, written }
+}
+
+/** 當月加項加入年終獎金；同名稱的舊項目先移除 */
+export const withBonus = <T extends { adjustments: { label: string; amount: number }[] }>(input: T, year: number, amount: number): T => ({
+  ...input,
+  adjustments: [...input.adjustments.filter((a) => a.label !== bonusLabel(year)), { label: bonusLabel(year), amount }],
+})
+
 /** 權重 ＝ 在職月數/12 × (1＋年資加成) × 職位 × 表現；總額照權重比例分，四捨五入到百位 */
 export function suggestBonus(pool: number, people: BonusPerson[], seniorityStepPct: number): number[] {
   const weights = people.map((p) => (p.months / 12) * (1 + (seniorityStepPct / 100) * Math.min(p.years, SENIORITY_CAP_YEARS)) * p.pos * p.perf)

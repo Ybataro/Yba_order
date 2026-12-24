@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bonusMonths, defaultPositionCoef, serviceYears, suggestBonus, SENIORITY_CAP_YEARS } from '../payrollBonus'
+import { bonusLabel, bonusMonths, defaultPositionCoef, planBonusPayout, serviceYears, suggestBonus, SENIORITY_CAP_YEARS, withBonus } from '../payrollBonus'
 
 // 測試用假資料，非任何員工
 describe('年度在職月數：決定年終獎金的比例，月中到職不能算整月', () => {
@@ -65,5 +65,42 @@ describe('依比例分配建議金額', () => {
   it('全部權重為 0 時不會除以零', () => {
     expect(suggestBonus(60000, [{ ...full, perf: 0 }], 5)).toEqual([0])
     expect(suggestBonus(60000, [], 5)).toEqual([])
+  })
+})
+
+describe('年終獎金寫入當月薪資加項：不能漏發、重發、蓋到鎖定月份', () => {
+  const t = (id: string, name: string, unit = 'lehua', extra: object = {}) => ({ id, name, unit, locked: false, adjustments: [], ...extra })
+  const label = bonusLabel(2026)
+
+  it('姓名＋單位相符的人列入待寫入；金額 0 的不寫', () => {
+    const r = planBonusPayout(2026, [
+      { unit: 'lehua', name: '甲', amount: 30000 }, { unit: 'lehua', name: '乙', amount: 0 },
+    ], [t('a', '甲'), t('b', '乙')])
+    expect(r.pending).toEqual([{ id: 'a', name: '甲', amount: 30000 }])
+    expect(r.skipped).toEqual([])
+  })
+  it('跨店的人：單位對不上但姓名只有一人 → 仍寫入；同名兩人又對不上單位 → 不猜，列入略過', () => {
+    expect(planBonusPayout(2026, [{ unit: 'kitchen', name: '甲', amount: 1 }], [t('a', '甲', 'lehua')]).pending).toHaveLength(1)
+    const r = planBonusPayout(2026, [{ unit: 'kitchen', name: '甲', amount: 1 }], [t('a', '甲', 'lehua'), t('b', '甲', 'xingnan')])
+    expect(r.pending).toEqual([])
+    expect(r.skipped).toEqual([{ name: '甲', amount: 1, reason: '不在本月名單' }])
+  })
+  it('已離職、不在本月名單的人列入略過，不會被默默吞掉', () => {
+    expect(planBonusPayout(2026, [{ unit: 'lehua', name: '離職者', amount: 5000 }], [t('a', '甲')]).skipped)
+      .toEqual([{ name: '離職者', amount: 5000, reason: '不在本月名單' }])
+  })
+  it('已鎖定的月份不寫入', () => {
+    const r = planBonusPayout(2026, [{ unit: 'lehua', name: '甲', amount: 1 }], [t('a', '甲', 'lehua', { locked: true })])
+    expect(r.pending).toEqual([])
+    expect(r.skipped[0].reason).toBe('已鎖定')
+  })
+  it('已寫入且金額相同 → 不重複；金額改過 → 重新列入待寫入', () => {
+    const done = { adjustments: [{ label, amount: 30000 }] }
+    expect(planBonusPayout(2026, [{ unit: 'lehua', name: '甲', amount: 30000 }], [t('a', '甲', 'lehua', done)])).toMatchObject({ pending: [], written: 1 })
+    expect(planBonusPayout(2026, [{ unit: 'lehua', name: '甲', amount: 35000 }], [t('a', '甲', 'lehua', done)]).pending).toHaveLength(1)
+  })
+  it('寫入時覆蓋同名項目、保留其他加項（重複套用不會疊加成兩筆）', () => {
+    const input = { adjustments: [{ label, amount: 30000 }, { label: '全勤獎金', amount: 500 }] }
+    expect(withBonus(input, 2026, 35000).adjustments).toEqual([{ label: '全勤獎金', amount: 500 }, { label, amount: 35000 }])
   })
 })
