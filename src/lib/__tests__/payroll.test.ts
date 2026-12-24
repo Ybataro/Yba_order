@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, parseGrades, premiums, ratesFor, unitTotals,
+  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, parseGrades, premiums, ratesFor, shiftMonth, unitTotals,
   type MonthInput, type PayProfile, type ProfileData, type Rates, type RateVersion,
 } from '../payroll'
 import sql from '../../../supabase/migrations/20261218010000_payroll.sql?raw'
@@ -339,5 +339,17 @@ describe('假別剩餘天數', () => {
   it('婚假 14 天；沒有年度額度的假別不顯示剩餘', () => {
     expect(remainingDays(balances, 'marriage_leave')).toBe(6)
     expect(remainingDays(balances, 'bereavement_leave')).toBeNull()
+  })
+})
+
+describe('月份平移：換月份的箭頭不能在跨年時出錯', () => {
+  it('跨年往前、往後', () => {
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+    expect(shiftMonth('2025-12', 1)).toBe('2026-01')
+  })
+  it('一般月份補零、可一次移多個月', () => {
+    expect(shiftMonth('2026-10', -1)).toBe('2026-09')
+    expect(shiftMonth('2026-11', 14)).toBe('2028-01')
+    expect(shiftMonth('2026-03', -15)).toBe('2024-12')
   })
 })

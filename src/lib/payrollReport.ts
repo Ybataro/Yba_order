@@ -1,5 +1,5 @@
 /** 人員總表、個人薪資歷程、人事成本報表用的整理函式（純函式，只讀已鎖定的薪資單） */
-import type { PayProfile, Slip, Unit } from './payroll'
+import { shiftMonth, type PayProfile, type Slip, type Unit } from './payroll'
 
 export interface SlipRecord {
   month: string
@@ -116,7 +116,7 @@ export function salaryChanges(records: SlipRecord[]): Record<string, string[]> {
   const base = (s: Slip) => s.earnings.find((l) => l.label === '本薪')?.amount ?? 0
   sorted.forEach((cur, i) => {
     const prev = sorted[i - 1]
-    if (!prev || nextMonth(prev.month) !== cur.month) return
+    if (!prev || shiftMonth(prev.month, 1) !== cur.month) return
     const notes: string[] = []
     if (prev.slip.insured > 0 && cur.slip.insured > 0 && prev.slip.insured !== cur.slip.insured) {
       notes.push(`投保薪資 ${prev.slip.insured.toLocaleString()}→${cur.slip.insured.toLocaleString()}`)
@@ -127,9 +127,4 @@ export function salaryChanges(records: SlipRecord[]): Record<string, string[]> {
     if (notes.length) changes[cur.month] = notes
   })
   return changes
-}
-
-function nextMonth(month: string) {
-  const [y, m] = month.split('-').map(Number)
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }

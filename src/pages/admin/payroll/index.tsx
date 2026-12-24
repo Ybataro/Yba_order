@@ -16,6 +16,7 @@ import BatchSheet from './BatchSheet'
 import BonusSheet from './BonusSheet'
 import CostReport from './CostReport'
 import EntrySheet from './EntrySheet'
+import MonthBar from './MonthBar'
 import Payslips from './Payslips'
 import Roster from './Roster'
 import { ProfileSheet, RatesSheet } from './SettingsSheets'
@@ -201,9 +202,15 @@ export default function Payroll() {
     <div className="page-container">
       {header}
       <div className="px-4 py-3 space-y-3">
-        <input type="month" value={month} aria-label="薪資月份"
-          onChange={(e) => { if (e.target.value) { setData(null); setConfirmUnlock(false); setMonth(e.target.value) } }}
-          className="w-full h-11 rounded-input border border-gray-200 bg-white px-4 text-base font-semibold text-brand-oak outline-none" />
+        <div className="flex flex-wrap justify-between gap-x-2 px-1 text-xs text-status-info [&>button]:py-1 [&>button:disabled]:opacity-40">
+          <button disabled={!data || !rates} onClick={() => data && setPanel({ type: 'profile', profile: newProfile(Math.max(0, ...data.profiles.map((p) => p.sortOrder)) + 1), isNew: true })}>＋ 新增人員</button>
+          <button disabled={!data} onClick={() => setPanel({ type: 'rates' })}>費率與分級表</button>
+          <button disabled={!data} onClick={() => setPanel({ type: 'bonus' })}>年終獎金</button>
+          <button disabled={!data} onClick={() => setPanel({ type: 'roster' })}>人員總表</button>
+          <button disabled={!data} onClick={() => setPanel({ type: 'cost' })}>人事成本</button>
+        </div>
+
+        <MonthBar month={month} onChange={(next) => { if (next !== month) { setData(null); setConfirmUnlock(false); setMonth(next) } }} />
 
         {failed && <p className="rounded-card bg-status-danger/10 px-4 py-3 text-sm text-status-danger">讀取失敗：{failed}</p>}
         {!data && !failed && <p className="py-10 text-center text-sm text-brand-lotus">讀取中…</p>}
@@ -290,14 +297,6 @@ export default function Payroll() {
                 <Lock size={17} />確認本月薪資
               </button>
             )}
-
-            <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 py-1 text-xs text-status-info">
-              <button onClick={() => setPanel({ type: 'profile', profile: newProfile(Math.max(0, ...data.profiles.map((p) => p.sortOrder)) + 1), isNew: true })}>＋ 新增人員</button>
-              <button onClick={() => setPanel({ type: 'rates' })}>費率與分級表</button>
-              <button onClick={() => setPanel({ type: 'bonus' })}>年終獎金</button>
-              <button onClick={() => setPanel({ type: 'roster' })}>人員總表</button>
-              <button onClick={() => setPanel({ type: 'cost' })}>人事成本</button>
-            </div>
           </>
         )}
       </div>

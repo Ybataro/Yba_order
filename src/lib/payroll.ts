@@ -200,6 +200,13 @@ function weighted(hours: number, tiers: [number, number][]): number {
 const WEEKDAY_TIERS: [number, number][] = [[2, 1.34], [Infinity, 1.67]]
 const RESTDAY_TIERS: [number, number][] = [[2, 1.34], [6, 1.67], [Infinity, 2.67]]
 
+/** 往前/往後平移幾個月：('2026-01', -1) → '2025-12' */
+export function shiftMonth(month: string, delta: number): string {
+  const [year, mon] = month.split('-').map(Number)
+  const index = year * 12 + (mon - 1) + delta
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}
+
 export function monthBounds(month: string): { start: string; end: string; lastDay: number } {
   const [y, m] = month.split('-').map(Number)
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
