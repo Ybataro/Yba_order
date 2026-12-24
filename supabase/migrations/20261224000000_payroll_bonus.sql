@@ -20,3 +20,6 @@ grant select, insert, update, delete on public.payroll_bonus to anon, authentica
 drop policy if exists payroll_only on public.payroll_bonus;
 create policy payroll_only on public.payroll_bonus for all
   using ((select public.is_payroll_session())) with check ((select public.is_payroll_session()));
+
+-- 通知 PostgREST 重讀資料表清單，否則新表只能讀、寫入會 404
+notify pgrst, 'reload schema';
