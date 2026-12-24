@@ -89,12 +89,13 @@ function Slip({ row, month }: { row: PayRow; month: string }) {
       <div style={{ marginTop: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '4mm' }}>
           <div style={{ fontSize: '7.5pt', color: '#444' }}>
-            <div>本月：{attendance || '無請假、無遲到'}</div>
-            <div>
+            {/* 歷史匯入的薪資單沒有出勤與請假明細，不印「無請假」這種不實的資訊 */}
+            {!slip.imported && <div>本月：{attendance || '無請假、無遲到'}</div>}
+            {!slip.imported && <div>
               年度累計：特休 {yearToDate.annual}{d.annualLeaveDays > 0 && `／${d.annualLeaveDays}`} 天、事假 {yearToDate.personal} 天、病假 {yearToDate.sick} 天
               {EXTRA_LEAVE_TYPES.filter((t) => yearToDate.others[t] > 0).map((t) => `、${getLeaveTypeName(t)} ${yearToDate.others[t]} 天`)}
               {d.hireDate && `\u3000${seniority(d.hireDate, month)}`}
-            </div>
+            </div>}
             {slip.insured > 0 && <div>投保薪資 {money(slip.insured)}{'\u3000'}公司負擔：勞保 {money(slip.employer.labor)}、健保 {money(slip.employer.health)}、勞退 {money(slip.employer.pension)}</div>}
             {d.bankAccount && <div>薪轉帳戶 {d.bankAccount}</div>}
           </div>
