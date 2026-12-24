@@ -13,6 +13,7 @@ import {
   unlockMonth, writeExpenses, type ExpenseChange, type PayrollData,
 } from './data'
 import BatchSheet from './BatchSheet'
+import BonusSheet from './BonusSheet'
 import EntrySheet from './EntrySheet'
 import Payslips from './Payslips'
 import { ProfileSheet, RatesSheet } from './SettingsSheets'
@@ -21,7 +22,7 @@ import { Sheet } from './ui'
 interface Status { admin: boolean; has_password: boolean; unlocked: boolean }
 
 type Panel =
-  | { type: 'batch' } | { type: 'slips' } | { type: 'rates' } | { type: 'lock' }
+  | { type: 'batch' } | { type: 'slips' } | { type: 'rates' } | { type: 'lock' } | { type: 'bonus' }
   | { type: 'expenses'; changes: ExpenseChange[] }
   | { type: 'profile'; profile: PayProfile; isNew: boolean }
 
@@ -291,6 +292,7 @@ export default function Payroll() {
             <div className="flex justify-center gap-6 py-1 text-xs text-status-info">
               <button onClick={() => setPanel({ type: 'profile', profile: newProfile(Math.max(0, ...data.profiles.map((p) => p.sortOrder)) + 1), isNew: true })}>＋ 新增人員</button>
               <button onClick={() => setPanel({ type: 'rates' })}>費率與分級表</button>
+              <button onClick={() => setPanel({ type: 'bonus' })}>年終獎金</button>
             </div>
           </>
         )}
@@ -305,6 +307,8 @@ export default function Payroll() {
       )}
 
       {panel?.type === 'batch' && <BatchSheet rows={rows} month={month} onApply={save} onClose={() => setPanel(null)} />}
+
+      {panel?.type === 'bonus' && data && <BonusSheet profiles={data.profiles} attempt={attempt} busy={busy} onClose={() => setPanel(null)} />}
 
       {panel?.type === 'slips' && <Payslips rows={rows} month={month} onClose={() => setPanel(null)} />}
 

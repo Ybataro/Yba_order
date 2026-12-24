@@ -164,6 +164,31 @@ export async function saveRates(version: RateVersion) {
   must(await db().from('payroll_rates').upsert(version))
 }
 
+// ── 年終獎金 ────────────────────────────────────────────────
+
+export interface BonusRow {
+  year: number
+  unit: string
+  name: string
+  amount: number
+  pos_coef: number
+  perf_coef: number
+  note: string
+}
+
+export async function loadBonus(): Promise<(BonusRow & { id: string })[]> {
+  const rows = must(await db().from('payroll_bonus').select('id, year, unit, name, amount, pos_coef, perf_coef, note').order('year').order('name')) as
+    (BonusRow & { id: string })[]
+  return rows.map((r) => ({ ...r, pos_coef: Number(r.pos_coef), perf_coef: Number(r.perf_coef) }))
+}
+
+export async function saveBonus(rows: BonusRow[]) {
+  must(await db().from('payroll_bonus').upsert(
+    rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })),
+    { onConflict: 'year,unit,name,note' },
+  ))
+}
+
 // ── 寫入盈餘統計 ────────────────────────────────────────────
 
 // 南雅店已結束，盈餘統計沒有它的欄位
