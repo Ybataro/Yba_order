@@ -44,7 +44,9 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
   }, [])
 
   const rows = saved ?? []
-  const totalOf = (y: number) => sum(rows.filter((r) => r.year === y).map((r) => r.amount))
+  // 歷年比較只算正式年終；補發（有備註的列）不混進去，免得該年看起來暴增、隔年暴跌
+  const regular = rows.filter((r) => !r.note)
+  const totalOf = (y: number) => sum(regular.filter((r) => r.year === y).map((r) => r.amount))
   const savedYears = [...new Set(rows.map((r) => r.year))].sort((a, b) => a - b)
   const planningYear = (savedYears.at(-1) ?? new Date().getFullYear() - 1) + 1
   const years = [...savedYears, planningYear]
@@ -78,7 +80,9 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
         }
       })
     const suggested = suggestBonus(pool, people, stepPct)
-    return people.map((x, i) => ({ ...x, suggested: suggested[i], amount: override[x.key]?.amount ?? suggested[i] }))
+    return people
+      .map((x, i) => ({ ...x, suggested: suggested[i], amount: override[x.key]?.amount ?? suggested[i] }))
+      .sort((a, b) => Number(a.left) - Number(b.left)) // 已離職的排到各店最後
   }, [year, planning, profiles, override, pool, stepPct])
 
   const lastYearAmount = (name: string) =>
@@ -92,6 +96,7 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
     }))
     : savedOfYear.map((r) => ({ year: r.year, unit: r.unit, name: r.name, amount: savedAmount(r), pos_coef: r.pos_coef, perf_coef: r.perf_coef, note: r.note }))
   const payloadTotal = sum(payload.map((r) => r.amount))
+  const extraTotal = sum(payload.filter((r) => r.note).map((r) => r.amount))
   const canEdit = planning || editing
 
   const submit = async () => {
@@ -124,7 +129,7 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
               </thead>
               <tbody>
                 {years.map((y) => {
-                  const count = rows.filter((r) => r.year === y && r.amount > 0).length
+                  const count = regular.filter((r) => r.year === y && r.amount > 0).length
                   const previous = totalOf(y - 1)
                   const change = count > 0 && previous > 0 ? Math.round((totalOf(y) / previous - 1) * 100) : null
                   return (
@@ -149,7 +154,7 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
                 <Field label="年度獎金總額" hint={lastTotal ? `去年 ${money(lastTotal)}` : undefined}>
                   <NumberInput value={pool} onChange={setPoolInput} step="1000" />
                 </Field>
-                <Field label="年資加成（每滿一年 %）" hint="最多算 10 年">
+                <Field label="年資加成 %／年" hint="最多算 10 年">
                   <NumberInput value={stepPct} onChange={setStepPct} step="1" />
                 </Field>
               </div>
@@ -209,7 +214,9 @@ export default function BonusSheet({ profiles, attempt, busy, onClose }: {
                   </ul>
                 </div>
               ))}
-              <p className="text-xs text-brand-lotus tabular-nums">合計 {money(payloadTotal)}</p>
+              <p className="text-xs text-brand-lotus tabular-nums">
+                合計 {money(payloadTotal)}{extraTotal > 0 && `（含補發 ${money(extraTotal)}）`}
+              </p>
             </section>
           )}
         </>
