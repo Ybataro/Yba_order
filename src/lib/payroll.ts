@@ -10,9 +10,10 @@
  * 每一項四捨五入到元，實領 = 各項相加。
  */
 
-export type Unit = 'kitchen' | 'lehua' | 'xingnan'
-export const UNITS: Unit[] = ['kitchen', 'lehua', 'xingnan']
-export const UNIT_LABEL: Record<Unit, string> = { kitchen: '央廚', lehua: '樂華店', xingnan: '興南店' }
+// nanya：2024/11 結束營業的南雅店，只有歷史薪資；與 2025/3 才開的興南店無關
+export type Unit = 'kitchen' | 'lehua' | 'xingnan' | 'nanya'
+export const UNITS: Unit[] = ['kitchen', 'lehua', 'xingnan', 'nanya']
+export const UNIT_LABEL: Record<Unit, string> = { kitchen: '央廚', lehua: '樂華店', xingnan: '興南店', nanya: '南雅店' }
 
 export type PayType = 'monthly' | 'hourly'
 /** 國定/投票/颱風出勤的日薪基數：本薪 / 本薪+全勤 / 本薪+全勤+加給 */
@@ -173,6 +174,8 @@ export interface Slip {
   warnings: string[]
   /** 整個月都在育嬰留停 */
   onParentalLeave?: boolean
+  /** 從 Excel 薪資總表匯入的歷史薪資單：只供查看與列印，不能解鎖重算 */
+  imported?: boolean
 }
 
 export const money = (n: number) => n.toLocaleString('zh-TW')
@@ -525,6 +528,7 @@ export function unitTotals(rows: { unit: Unit; slip: Slip }[]) {
     kitchen: { people: 0, gross: 0, net: 0, employer: 0 },
     lehua: { people: 0, gross: 0, net: 0, employer: 0 },
     xingnan: { people: 0, gross: 0, net: 0, employer: 0 },
+    nanya: { people: 0, gross: 0, net: 0, employer: 0 },
   }
   for (const { unit, slip } of rows) {
     totals[unit].people += 1

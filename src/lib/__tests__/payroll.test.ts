@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, parseGrades, premiums, ratesFor,
+  computeSlip, emptyInput, emptyProfileData, employedDays, leaveDaysInMonth, leaveYearToDate, parseGrades, premiums, ratesFor, unitTotals,
   type MonthInput, type PayProfile, type ProfileData, type Rates, type RateVersion,
 } from '../payroll'
 import sql from '../../../supabase/migrations/20261218010000_payroll.sql?raw'
@@ -267,6 +267,14 @@ describe('假別給薪', () => {
     expect(amountOf(s.earnings, '有薪假')).toBe(2400)
     expect(amountOf(s.earnings, '半薪假')).toBe(400)
     expect(s.warnings.join()).not.toContain('8 小時')
+  })
+})
+
+describe('單位合計', () => {
+  it('已結束的南雅店獨立統計，不併入興南店', () => {
+    const slip = (net: number) => ({ gross: net, net, employer: { total: 0 } }) as Parameters<typeof unitTotals>[0][number]['slip']
+    const t = unitTotals([{ unit: 'nanya', slip: slip(100) }, { unit: 'xingnan', slip: slip(30) }, { unit: 'nanya', slip: slip(50) }])
+    expect([t.nanya.people, t.nanya.net, t.xingnan.people, t.xingnan.net]).toEqual([2, 150, 1, 30])
   })
 })
 

@@ -25,7 +25,7 @@ create table if not exists public.payroll_profiles (
   id         text primary key default gen_random_uuid()::text,
   staff_id   text,          -- 連到 staff.id（帶入請假與排班用）；刻意不設外鍵，離職刪人不影響薪資紀錄
   full_name  text not null,
-  unit       text not null check (unit in ('kitchen', 'lehua', 'xingnan')),
+  unit       text not null check (unit in ('kitchen', 'lehua', 'xingnan', 'nanya')),
   sort_order int not null default 0,
   data       jsonb not null,
   updated_at timestamptz not null default now()

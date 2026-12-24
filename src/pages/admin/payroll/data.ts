@@ -166,7 +166,8 @@ export async function saveRates(version: RateVersion) {
 
 // ── 寫入盈餘統計 ────────────────────────────────────────────
 
-const EXPENSE_CATEGORY: Record<Unit, { labor: string; insurance: string | null }> = {
+// 南雅店已結束，盈餘統計沒有它的欄位
+const EXPENSE_CATEGORY: Partial<Record<Unit, { labor: string; insurance: string | null }>> = {
   kitchen: { labor: 'k_labor', insurance: null },
   lehua: { labor: 's_labor', insurance: 's_insurance' },
   xingnan: { labor: 'x_labor', insurance: 'x_insurance' },
@@ -187,6 +188,7 @@ export async function previewExpenses(month: string, rows: PayRow[]): Promise<Ex
   const before = (unit: Unit, id: string) => existing.find((e) => e.store_id === unit && e.category_id === id)?.amount ?? null
   return UNITS.filter((u) => totals[u].people > 0).flatMap((unit) => {
     const ids = EXPENSE_CATEGORY[unit]
+    if (!ids) return []
     const changes = [{ unit, categoryId: ids.labor, label: '人事成本', before: before(unit, ids.labor), after: totals[unit].gross }]
     if (ids.insurance) {
       changes.push({ unit, categoryId: ids.insurance, label: '勞健保費用', before: before(unit, ids.insurance), after: totals[unit].employer })

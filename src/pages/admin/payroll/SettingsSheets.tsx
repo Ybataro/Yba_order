@@ -83,7 +83,7 @@ export function ProfileSheet({ profile, isNew, rates, versions, month, staff, on
       <div className="grid grid-cols-2 gap-3">
         <Field label="姓名"><TextInput value={draft.fullName} onChange={(fullName) => setDraft((p) => ({ ...p, fullName }))} /></Field>
         <Field label="職稱"><TextInput value={d.title} onChange={(title) => set({ title })} /></Field>
-        <Field label="單位"><Select<Unit> value={draft.unit} onChange={(unit) => setDraft((p) => ({ ...p, unit }))} options={UNITS.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} /></Field>
+        <Field label="單位"><Select<Unit> value={draft.unit} onChange={(unit) => setDraft((p) => ({ ...p, unit }))} options={UNITS.filter((u) => u !== 'nanya' || draft.unit === 'nanya').map((u) => ({ value: u, label: UNIT_LABEL[u] }))} /></Field>
         <Field label="系統帳號" hint="帶入請假與班表">
           <Select value={draft.staffId ?? ''} onChange={(id) => setDraft((p) => ({ ...p, staffId: id || null }))}
             options={[{ value: '', label: '不連結' }, ...staff.map((s) => ({ value: s.id, label: `${s.name}（${UNIT_LABEL[s.group_id as Unit] ?? '管理'}）` }))]} />

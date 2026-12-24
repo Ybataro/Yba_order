@@ -111,10 +111,15 @@ export default function Payroll() {
     return () => { alive = false }
   }, [unlocked, month, version])
 
-  const rates = data ? ratesFor(data.rates as RateVersion[], month) : null
+  const monthRates = data ? ratesFor(data.rates as RateVersion[], month) : null
+  // 整月都已鎖定（含匯入的歷史月份）不需要當月費率；設定視窗的試算預覽改用最早一版
+  const savedMonths = data ? Object.values(data.months) : []
+  const allLocked = savedMonths.length > 0 && savedMonths.every((m) => m.locked_at)
+  const rates = monthRates ?? (allLocked ? (data!.rates as RateVersion[])[0]?.data ?? null : null)
   const rows = useMemo(() => (data && rates ? buildRows(data, month, rates) : []), [data, rates, month])
   const totals = unitTotals(rows.map((r) => ({ unit: r.profile.unit, slip: r.slip })))
   const monthLocked = rows.length > 0 && rows.every((r) => r.locked)
+  const imported = rows.length > 0 && rows.every((r) => r.slip.imported)
   const checked = rows.filter((r) => r.saved).length
   const flagged = rows.filter((r) => r.slip.warnings.length > 0)
 
@@ -227,7 +232,7 @@ export default function Payroll() {
               <button className={action} disabled={rows.every((r) => r.locked)} onClick={() => setPanel({ type: 'batch' })}><Users size={20} />批次加入</button>
               <button className={action} disabled={rows.length === 0} onClick={() => setPanel({ type: 'slips' })}><Printer size={20} />薪資條</button>
               <button className={action} disabled={rows.length === 0} onClick={() => exportPayroll(month, rows)}><FileSpreadsheet size={20} />匯出</button>
-              <button className={action} disabled={rows.length === 0 || busy} onClick={openExpenses}><TrendingUp size={20} />盈餘統計</button>
+              <button className={action} disabled={rows.length === 0 || busy || imported} onClick={openExpenses}><TrendingUp size={20} />盈餘統計</button>
             </div>
 
             {UNITS.map((unit) => {
@@ -265,7 +270,9 @@ export default function Payroll() {
               )
             })}
 
-            {monthLocked ? (
+            {imported ? (
+              <p className="py-2 text-center text-xs text-brand-lotus">歷史資料（自 Excel 薪資總表匯入），僅供查看與列印</p>
+            ) : monthLocked ? (
               <button
                 onClick={() => {
                   if (!confirmUnlock) return setConfirmUnlock(true)
