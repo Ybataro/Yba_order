@@ -9,7 +9,7 @@ import {
   type MonthInput, type PayProfile, type RateVersion,
 } from '@/lib/payroll'
 import {
-  buildRows, deleteProfile, exportPayroll, loadPayroll, lockMonth, newProfile, previewExpenses, saveInputs, saveProfile, saveRates,
+  buildRows, deleteProfile, exportPayroll, loadPayroll, lockMonthAndSyncExpenses, newProfile, previewExpenses, saveInputs, saveProfile, saveRates,
   unlockMonth, writeExpenses, type ExpenseChange, type PayrollData,
 } from './data'
 import BatchSheet from './BatchSheet'
@@ -168,10 +168,12 @@ export default function Payroll() {
   })
 
   const lockNow = () => attempt(async () => {
-    await lockMonth(month, rows)
+    const syncError = await lockMonthAndSyncExpenses(month, rows)
     setPanel(null)
     reload()
-  }, '本月薪資已鎖定')
+    if (syncError) showToast(`本月已鎖定，但同步盈餘統計失敗：${syncError}。請按「盈餘統計」重試`, 'error')
+    else showToast('本月薪資已鎖定，人事成本已同步到盈餘統計')
+  })
 
   const lockScreen = async () => {
     await supabase!.rpc('payroll_lock')
@@ -351,6 +353,7 @@ export default function Payroll() {
               ))}
             </ul>
           )}
+          <p className="text-xs text-brand-lotus">鎖定時會一併把本月人事成本、勞健保費用寫入盈餘統計（覆蓋原本的數字）。</p>
         </Sheet>
       )}
 

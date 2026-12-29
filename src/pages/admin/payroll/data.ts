@@ -245,6 +245,17 @@ export async function writeExpenses(month: string, changes: ExpenseChange[]) {
   ))
 }
 
+/** 鎖定本月，並把人事成本、勞健保費用同步到盈餘統計。鎖定成功後才寫；同步失敗只回傳原因，不讓鎖定回滾 */
+export async function lockMonthAndSyncExpenses(month: string, rows: PayRow[]): Promise<string | null> {
+  await lockMonth(month, rows)
+  try {
+    await writeExpenses(month, await previewExpenses(month, rows))
+    return null
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+
 // ── 匯出 Excel（轉帳清單 + 明細） ───────────────────────────
 
 export function exportPayroll(month: string, rows: PayRow[]) {
