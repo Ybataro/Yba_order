@@ -268,8 +268,11 @@ export default function LeaveManagement() {
 // ── 假別餘額 Tab ──────────────────────────────────────
 const QUOTA_TYPES = TRACKED_LEAVE_TYPES.filter((t) => t.quota)
 
-function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group: string }[] }) {
+export function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group: string }[] }) {
   const year = new Date().getFullYear()
+  // 已離職（staff.is_active=false，PIN 管理「設為離職」）不列入假別餘額
+  const [leftIds, setLeftIds] = useState<Set<string>>(() => new Set())
+  const staffList = allStaff.filter((s) => !leftIds.has(s.id))
   const [balanceMap, setBalanceMap] = useState<Record<string, LeaveBalance[]>>({})
   const [loading, setLoading] = useState(false)
   const [editingCell, setEditingCell] = useState<{ staffId: string; leaveType: string } | null>(null)
@@ -278,7 +281,10 @@ function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group:
   const loadAll = useCallback(async () => {
     if (!supabase || allStaff.length === 0) return
     setLoading(true)
-    const staffIds = allStaff.map((s) => s.id)
+    const { data: left } = await supabase.from('staff').select('id').eq('is_active', false)
+    const leftSet = new Set((left ?? []).map((r) => r.id as string))
+    setLeftIds(leftSet)
+    const staffIds = allStaff.map((s) => s.id).filter((id) => !leftSet.has(id))
     const { data } = await supabase
       .from('leave_balances')
       .select('*')
@@ -345,7 +351,7 @@ function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group:
             </tr>
           </thead>
           <tbody>
-            {allStaff.map((staff) => (
+            {staffList.map((staff) => (
               <tr key={staff.id} className="border-b border-gray-100">
                 <td className="py-2">
                   <span className="text-sm text-brand-oak font-medium">{staff.name}</span>
@@ -395,7 +401,7 @@ function BalanceTab({ allStaff }: { allStaff: { id: string; name: string; group:
           </tbody>
         </table>
       </div>
-      {allStaff.length === 0 && (
+      {staffList.length === 0 && (
         <p className="text-sm text-brand-lotus mt-3">尚無員工資料</p>
       )}
     </div>
