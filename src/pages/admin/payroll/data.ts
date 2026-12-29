@@ -209,7 +209,7 @@ export async function saveBonus(rows: BonusRow[]) {
 
 // 南雅店已結束，盈餘統計沒有它的欄位
 const EXPENSE_CATEGORY: Partial<Record<Unit, { labor: string; insurance: string | null }>> = {
-  kitchen: { labor: 'k_labor', insurance: null },
+  kitchen: { labor: 'k_labor', insurance: 'k_insurance' },
   lehua: { labor: 's_labor', insurance: 's_insurance' },
   xingnan: { labor: 'x_labor', insurance: 'x_insurance' },
 }

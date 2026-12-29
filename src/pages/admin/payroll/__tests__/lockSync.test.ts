@@ -30,12 +30,12 @@ const rows = [row('kitchen', 100000, 15000), row('lehua', 200000, 30000), row('l
 describe('鎖定本月薪資時同步盈餘統計', () => {
   beforeEach(() => { mock.upserts = []; mock.failTable = '' })
 
-  it('先鎖定，再把各單位人事成本（應付合計）與勞健保費用（公司負擔）寫進同月份；央廚無勞健保欄、南雅無欄位', async () => {
+  it('先鎖定，再把各單位人事成本（應付合計）與勞健保費用（公司負擔）寫進同月份；南雅店已結束、沒有欄位', async () => {
     expect(await lockMonthAndSyncExpenses('2026-11', rows)).toBeNull()
     expect(mock.upserts.map((u) => u.table)).toEqual(['payroll_months', 'monthly_expenses'])
     const written = mock.upserts[1].rows.map((r) => `${r.store_id}/${r.category_id}/${r.year_month}=${r.amount}`)
     expect(written).toEqual([
-      'kitchen/k_labor/2026-11=100000',
+      'kitchen/k_labor/2026-11=100000', 'kitchen/k_insurance/2026-11=15000',
       'lehua/s_labor/2026-11=250000', 'lehua/s_insurance/2026-11=36000',
       'xingnan/x_labor/2026-11=80000', 'xingnan/x_insurance/2026-11=12000',
     ])
